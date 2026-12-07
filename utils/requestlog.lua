@@ -43,34 +43,92 @@ end
 local OWNED_BY = "(NULLIF($1, '') IS NULL OR key_id IN (SELECT id FROM api_keys WHERE owner_admin_id = NULLIF($1, '')::bigint))"
 local OWNED_BY_R = "(NULLIF($1, '') IS NULL OR r.key_id IN (SELECT id FROM api_keys WHERE owner_admin_id = NULLIF($1, '')::bigint))"
 
-function requestlog.record(entry)
-    local conn = db.get()
-    if not conn then
-        return false
-    end
+local MAX_QUEUED = 5000
+local FLUSH_BATCH = 200
+local COLUMNS_PER_ROW = 9
+local INSERT_PREFIX = "INSERT INTO api_requests (key_id, key_name, auth_state, method, path, query, status, duration_ms, ip) VALUES "
 
+local queue = {}
+local dropped = 0
+local flushing = false
+local background = false
+local writer = nil
+
+local function rowPlaceholders(row)
+    local n = (row - 1) * COLUMNS_PER_ROW
+    return string.format(
+        "(NULLIF($%d, '')::bigint, NULLIF($%d, ''), $%d, $%d, $%d, NULLIF($%d, ''), $%d::int, $%d::int, NULLIF($%d, ''))",
+        n + 1, n + 2, n + 3, n + 4, n + 5, n + 6, n + 7, n + 8, n + 9
+    )
+end
+
+local function writeBatch(conn)
+    local count = math.min(#queue, FLUSH_BATCH)
+    local rows = {}
+    local params = {}
+    for i = 1, count do
+        rows[i] = rowPlaceholders(i)
+        for _, value in ipairs(queue[i]) do
+            params[#params + 1] = value
+        end
+    end
+    conn:execute(INSERT_PREFIX .. table.concat(rows, ", "), params)
+    local remaining = {}
+    for i = count + 1, #queue do
+        remaining[#remaining + 1] = queue[i]
+    end
+    queue = remaining
+end
+
+function requestlog.flush()
+    if flushing or #queue == 0 then
+        return
+    end
+    flushing = true
     local ok, err = pcall(function()
-        conn:execute(
-            "INSERT INTO api_requests (key_id, key_name, auth_state, method, path, query, status, duration_ms, ip) " ..
-            "VALUES (NULLIF($1, '')::bigint, NULLIF($2, ''), $3, $4, $5, NULLIF($6, ''), $7::int, $8::int, NULLIF($9, ''))",
-            {
-                text(entry.key_id),
-                text(entry.key_name),
-                text(entry.auth_state),
-                text(entry.method),
-                text(entry.path),
-                text(redactQuery(entry.query)),
-                wholeNumber(entry.status),
-                wholeNumber(entry.duration_ms),
-                text(entry.ip),
-            }
-        )
+        if not writer then
+            writer = db.open({ max_connections = 1 })
+        end
+        if not writer then
+            error("no database connection")
+        end
+        while #queue > 0 do
+            writeBatch(writer)
+        end
     end)
-    if not ok then
-        print({ error = "request_log_failed", message = tostring(err) })
-        return false
+    flushing = false
+    if dropped > 0 then
+        print({ error = "request_log_dropped", count = dropped })
+        dropped = 0
     end
+    if not ok then
+        print({ error = "request_log_failed", queued = #queue, message = tostring(err) })
+    end
+end
 
+function requestlog.flushInBackground()
+    background = true
+end
+
+function requestlog.record(entry)
+    queue[#queue + 1] = {
+        text(entry.key_id),
+        text(entry.key_name),
+        text(entry.auth_state),
+        text(entry.method),
+        text(entry.path),
+        text(redactQuery(entry.query)),
+        wholeNumber(entry.status),
+        wholeNumber(entry.duration_ms),
+        text(entry.ip),
+    }
+    if #queue > MAX_QUEUED and not flushing then
+        table.remove(queue, 1)
+        dropped = dropped + 1
+    end
+    if not background then
+        requestlog.flush()
+    end
     return true
 end
 

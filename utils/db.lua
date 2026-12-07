@@ -69,24 +69,25 @@ local MIGRATIONS = {
     "CREATE UNIQUE INDEX IF NOT EXISTS admins_single_superadmin_idx ON admins (is_superadmin) WHERE is_superadmin",
 }
 
-function db.get()
-    if conn then
-        return conn
-    end
-
+function db.open(options)
     local connStr = os.getenv("DATABASE_URL")
     if not connStr or connStr == "" then
         print({ error = "missing_database_url", message = "DATABASE_URL not set in environment or .env file" })
         return nil
     end
 
-    local ok, connection = pcall(driver.new, "postgres", connStr)
+    local ok, connection = pcall(driver.new, "postgres", connStr, options)
     if not ok or not connection then
         print({ error = "database_connection_failed", message = connection })
         return nil
     end
+    return connection
+end
 
-    conn = connection
+function db.get()
+    if not conn then
+        conn = db.open()
+    end
     return conn
 end
 

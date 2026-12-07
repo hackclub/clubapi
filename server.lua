@@ -289,6 +289,7 @@ local function rateLimited(handler)
 end
 
 local REQUEST_LOG_RETENTION_DAYS = tonumber(os.getenv("REQUEST_LOG_RETENTION_DAYS")) or 90
+local REQUEST_LOG_FLUSH_INTERVAL_MS = 2000
 local PRUNE_INTERVAL_SECONDS = 60 * 60
 local nextPruneAt = 0
 
@@ -1984,6 +1985,14 @@ local warmupOk, warmupErr = pcall(function()
 end)
 if not warmupOk then
     print({ error = "clubs_snapshot_warmup_failed", message = tostring(warmupErr) })
+end
+local logFlushOk, logFlushErr = pcall(function()
+    astraTasks.spawn_interval(requestlog.flush, REQUEST_LOG_FLUSH_INTERVAL_MS)
+end)
+if logFlushOk then
+    requestlog.flushInBackground()
+else
+    print({ error = "request_log_flush_interval_failed", message = tostring(logFlushErr) })
 end
 
 server.port = os.getenv("PORT")
