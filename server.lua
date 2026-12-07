@@ -226,6 +226,13 @@ local function inParallel(jobs)
     return values
 end
 
+local RATE_LIMIT_WINDOW_SECONDS = 60
+local RATE_LIMIT_MAX_REQUESTS = 10
+local RATE_LIMIT_NEAR_LIMIT_REQUESTS = 8
+local RATE_LIMIT_STRIKE_THRESHOLD = 3
+local RATE_LIMIT_BLOCK_SECONDS = 600
+local rateLimitState = {}
+
 local function clientIp(req)
     local headers = req:headers()
     if headers["cf-connecting-ip"] and headers["cf-connecting-ip"] ~= "" then
