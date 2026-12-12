@@ -96,7 +96,7 @@ components:
           format: date-time
         given_after:
           type: integer
-          description: What your program has given this club after this entry, net (awards and revokes only)
+          description: What your program has given this club after this entry, net (awards and revokes only). Absent when already_done is true
         already_done:
           type: boolean
           description: Present and true when this external_id had already been sent; nothing moved this time
