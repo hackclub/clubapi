@@ -263,7 +263,7 @@
             </select>
             <button class="btn primary" type="submit">Add person</button>
           </form>
-          <p class="muted" style="margin: 0">Everyone signs in with Hack Club Auth using any of their emails. <strong>Keyholders</strong> see the keys you assign them and those keys' requests, and can't change anything. <strong>Admins</strong> see every key and every request, and can create, rotate, rename and delete their own read or write keys. Neither can see a full key again after it's created or rotated.</p>
+          <p class="muted" style="margin: 0">Everyone signs in with Hack Club Auth using any of their emails. <strong>Keyholders</strong> see the keys you assign them and those keys' requests, and can't change anything. <strong>Admins</strong> see their own keys and those keys' requests, and can create, rotate, rename and delete their own read or write keys. Neither can see a full key again after it's created or rotated.</p>
         </div>
         <div class="card">
           <h2>People</h2>
@@ -691,7 +691,7 @@
       async function changeRole(adminRow, select) {
         const role = select.value;
         const effect = role === "admin"
-          ? "They'll see every key and every request, and can create and manage their own keys."
+          ? "They'll see their own keys and those keys' requests, and can create and manage their own read or write keys."
           : "They'll only see their own keys and those keys' requests, and won't be able to create or change keys.";
         if (!confirm("Make " + adminRow.name + " " + (role === "admin" ? "an admin" : "a keyholder") + "? " + effect)) {
           select.value = adminRow.role;
