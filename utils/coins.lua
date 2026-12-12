@@ -45,7 +45,7 @@ local function trim(value)
     return (value:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
-local function boundedText(value, maxLength, required)
+local function boundedText(value, maxLength, required, allowLineBreaks)
     local text = trim(value)
     if text == nil or text == "" then
         if required then
@@ -53,10 +53,16 @@ local function boundedText(value, maxLength, required)
         end
         return "", true
     end
-    if #text > maxLength or text:find("[%c]") then
+    local stripped = allowLineBreaks and text:gsub("[\r\n\t]", "") or text
+    if #text > maxLength or stripped:find("[%c]") then
         return nil, false
     end
     return text, true
+end
+
+local function validClubId(value)
+    return value:match("^rec%w+$") ~= nil and #value == 17
+        or value:match("^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$") ~= nil
 end
 
 local function query(sql, params)
@@ -387,10 +393,10 @@ function coins.validAward(input)
     if club and (#club > 200 or club:find("[%c]")) then
         return nil, "club is too long"
     end
-    if clubId and not clubId:match("^[%w%-]+$") then
-        return nil, "club_id must be an Airtable record ID or a club UUID"
+    if clubId and not validClubId(clubId) then
+        return nil, "club_id must be an Airtable record ID (rec followed by 14 letters or digits) or a club UUID"
     end
-    local reason, reasonOk = boundedText(input.reason, coins.MAX_REASON_LENGTH, true)
+    local reason, reasonOk = boundedText(input.reason, coins.MAX_REASON_LENGTH, true, true)
     if not reasonOk then
         return nil, "reason is required (at most " .. coins.MAX_REASON_LENGTH .. " characters)"
     end
