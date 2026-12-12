@@ -32,6 +32,7 @@ local CAPABILITIES = {
         view_audit = true,
         manage_people = true,
         impersonate = true,
+        manage_programs = true,
     },
     admin = {
         view_keys = "own",

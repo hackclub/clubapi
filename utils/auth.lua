@@ -26,7 +26,7 @@ local function lookupKey(apikey)
     end
 
     local ok, row = pcall(function()
-        return conn:query_one("SELECT id, key, name, perms FROM api_keys WHERE key = $1", { apikey })
+        return conn:query_one("SELECT id, key, name, perms, program_id FROM api_keys WHERE key = $1", { apikey })
     end)
     if not ok or type(row) ~= "table" then
         return nil
@@ -97,6 +97,106 @@ function auth.createKey(name, perms, ownerId, createdById)
     return row
 end
 
+function auth.createProgramKey(name, programId, ownerId, createdById)
+    local program = validId(programId)
+    if type(name) ~= "string" or name == "" or not program then
+        return nil, "invalid_program_key"
+    end
+
+    local conn = db.get()
+    if not conn then
+        return nil, "no_database_connection"
+    end
+
+    local ok, row = pcall(function()
+        return conn:query_one(
+            "INSERT INTO api_keys (key, name, perms, owner_admin_id, created_by_admin_id, program_id) " ..
+            "VALUES (" .. NEW_KEY_SQL .. ", $1, 'coins', NULLIF($2, '')::bigint, NULLIF($3, '')::bigint, $4::bigint) " ..
+            "ON CONFLICT (program_id) WHERE program_id IS NOT NULL DO NOTHING " ..
+            "RETURNING id, key, name, perms, owner_admin_id, program_id",
+            { name, validId(ownerId) or "", validId(createdById) or "", program }
+        )
+    end)
+    if not ok then
+        return nil, "insert_failed"
+    end
+    if type(row) ~= "table" or type(row.key) ~= "string" or row.key == "" then
+        return nil, "key_exists"
+    end
+
+    return row
+end
+
+function auth.programKey(programId)
+    local program = validId(programId)
+    if not program then
+        return nil
+    end
+
+    local conn = db.get()
+    if not conn then
+        return nil
+    end
+
+    local ok, row = pcall(function()
+        return conn:query_one(
+            "SELECT id, name, perms, owner_admin_id, program_id, left(key, 6) AS key_prefix, created_at, rotated_at " ..
+            "FROM api_keys WHERE program_id = $1::bigint",
+            { program }
+        )
+    end)
+    if not ok or type(row) ~= "table" or row.perms == nil then
+        return nil
+    end
+
+    return row
+end
+
+function auth.setProgramKeyOwner(programId, ownerId)
+    local program = validId(programId)
+    if not program then
+        return nil
+    end
+
+    local conn = db.get()
+    if not conn then
+        return nil
+    end
+
+    local ok, rows = pcall(function()
+        return conn:query_all(
+            "UPDATE api_keys SET owner_admin_id = NULLIF($2, '')::bigint WHERE program_id = $1::bigint RETURNING id",
+            { program, validId(ownerId) or "" }
+        )
+    end)
+    if not ok then
+        return nil
+    end
+
+    return rows or {}
+end
+
+function auth.deleteProgramKey(programId)
+    local program = validId(programId)
+    if not program then
+        return nil
+    end
+
+    local conn = db.get()
+    if not conn then
+        return nil
+    end
+
+    local ok, rows = pcall(function()
+        return conn:query_all("DELETE FROM api_keys WHERE program_id = $1::bigint RETURNING id, name, perms", { program })
+    end)
+    if not ok then
+        return nil
+    end
+
+    return rows or {}
+end
+
 function auth.revokeKey(apikey)
     if type(apikey) ~= "string" or apikey == "" then
         return nil
@@ -126,6 +226,7 @@ function auth.listKeys(ownerId)
     local ok, rows = pcall(function()
         return conn:query_all(
             "SELECT k.id, k.name, k.perms, k.created_at, k.rotated_at, k.owner_admin_id, " ..
+            "k.program_id, p.name AS program_name, " ..
             "o.name AS owner_name, c.name AS created_by_name, " ..
             "left(k.key, 6) AS key_prefix, right(k.key, 4) AS key_suffix, " ..
             "coalesce(s.total, 0) AS requests_total, coalesce(s.week, 0) AS requests_7d, " ..
@@ -133,6 +234,7 @@ function auth.listKeys(ownerId)
             "FROM api_keys k " ..
             "LEFT JOIN admins o ON o.id = k.owner_admin_id " ..
             "LEFT JOIN admins c ON c.id = k.created_by_admin_id " ..
+            "LEFT JOIN coin_programs p ON p.id = k.program_id " ..
             "LEFT JOIN (" ..
             "SELECT key_id, count(*) AS total, " ..
             "count(*) FILTER (WHERE created_at > now() - interval '7 days') AS week, " ..
@@ -165,7 +267,7 @@ function auth.getKeyById(id)
 
     local ok, row = pcall(function()
         return conn:query_one(
-            "SELECT id, name, perms, owner_admin_id FROM api_keys WHERE id = $1::bigint",
+            "SELECT id, name, perms, owner_admin_id, program_id FROM api_keys WHERE id = $1::bigint",
             { keyId }
         )
     end)

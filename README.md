@@ -64,8 +64,33 @@ The `/admin` routes only use Postgres, so the panel can be tried without Airtabl
 
 ```bash
 # .env: DATABASE_URL pointing at a local database, PUBLIC_URL=http://localhost:3000, ADMIN_DEV_LOGIN=1
-astra run scripts/seed.lua   # a superadmin, two admins, two keyholders, 12 keys, fake requests and audit rows
+astra run scripts/seed.lua   # a superadmin, two admins, two keyholders, 12 keys, 2 coin programs, fake requests and audit rows
 astra run server.lua         # then open http://localhost:3000/admin/dev-login
 ```
 
 `/admin/dev-login` signs in as any existing person with no password. It only exists when `ADMIN_DEV_LOGIN=1` **and** `PUBLIC_URL` is `localhost`, `127.0.0.1` or `[::1]` **and** `DATABASE_URL` points at one of those hosts (with no `host`, `hostaddr` or `service` parameter); anywhere else the route isn't registered. It also refuses connections that don't come from this machine. Never set the flag on a deployed instance. The seed script refuses to run unless `DATABASE_URL` and `PUBLIC_URL` are both local by the same rules, and won't touch a database that already has people in it unless you pass `SEED_RESET=1`, which wipes the admin tables first.
+
+## Program coins
+
+Hack Club programs can award club coins to clubs, and take back coins they awarded by mistake, through `/coins/*` (documented in the API docs). The coins land in the club's balance on the [Clubs platform](https://clubs.hackclub.com), which writes them to its coin ledger and tells the club's leaders.
+
+- **Keys:** a program gets a `coins` key only after its HQ point of contact has approved it. Only the superadmin creates, rotates or deletes coins keys, from the **Programs** tab. A coins key can only award and revoke for its own program; it can't call any other endpoint.
+- **Revokes** are capped at what the program gave that club (net), and refused with `coins_spent` if the club has already spent the coins.
+- **Payments:** each program's HCB org pays Clubs back for the coins it awards. Every award and revoke is a row on the program's page, owed until it's ticked as paid. Revokes are negative rows, so a revoke of coins already paid for shows as a credit. Tracking only: owing never blocks a program.
+- **Record:** clubapi saves each entry once the platform confirms it, and every 10 minutes reads each program's new entries from the platform, so an entry whose answer was lost still shows up.
+
+### Setup
+
+| Variable | Description |
+| --- | --- |
+| `PLATFORM_API_TOKEN` | Integration token from the Clubs platform, with the `coins:read` and `coins:award` scopes (valid up to 1 year). Without it every `/coins/*` call answers `503 coins_unavailable`. |
+| `PLATFORM_API_URL` | Only if the platform isn't at `https://clubs.hackclub.com` |
+
+The **Coins** card on the Overview tab shows whether the token works, when it expires and the last error, and has a **Test connection** button. From 30 days before the token expires, every admin page shows a warning. To rotate it, mint a new token on the platform, set it in Orchard, redeploy, then revoke the old one.
+
+### Adding a program
+
+1. The program's HQ POC approves it.
+2. On the **Programs** tab, add it with its display name (shown to leaders), slug, HCB org, the approving POC and date, and its manager (add them on the People tab first, as a keyholder).
+3. Open the program and create its key. It's shown once and assigned to the manager, who sees its requests in the request log.
+4. The manager builds against `/coins/*`; `dry_run` checks a request without moving coins.

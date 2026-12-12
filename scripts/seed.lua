@@ -27,7 +27,7 @@ end
 local conn = db.get()
 
 if os.getenv("SEED_RESET") == "1" then
-    conn:execute("TRUNCATE admin_sessions, admin_audit, api_requests, api_keys, admin_emails, admins RESTART IDENTITY CASCADE", {})
+    conn:execute("TRUNCATE coin_entries, coin_programs, admin_sessions, admin_audit, api_requests, api_keys, admin_emails, admins RESTART IDENTITY CASCADE", {})
 elseif tonumber(conn:query_one("SELECT count(*) AS n FROM admins", {}).n) > 0 then
     fail("This database already has people in it. Run with SEED_RESET=1 to wipe the admin tables and reseed.")
 end
@@ -150,7 +150,50 @@ for _ = 1, AUDIT_COUNT do
     )
 end
 
-print("Seeded " .. #people .. " people, " .. #keys .. " keys, " .. REQUEST_COUNT .. " requests and " .. AUDIT_COUNT .. " audit rows.")
+local CLUBS = {
+    { "recSeedClub00001", "Example Hack Club" }, { "recSeedClub00002", "Riverside Coders" },
+    { "recSeedClub00003", "Byte Club" }, { "recSeedClub00004", "Northside Hackers" },
+}
+local REASONS = { "Shop prize", "Milestone reached", "Hackathon placing", "Order cancelled" }
+local entryId = 900000
+local programCount = 0
+for _, spec in ipairs({
+    { slug = "boba-drops", name = "Boba Drops", hcb = "boba-drops", poc = "HQ Person", manager = kim, entries = 18, paid = 10 },
+    { slug = "jam-week", name = "Jam Week", hcb = "jam-week", poc = "Another HQ Person", manager = kai, entries = 8, paid = 8 },
+}) do
+    local program = conn:query_one(
+        "INSERT INTO coin_programs (slug, name, hcb_org, poc, approved_on, manager_admin_id, created_by_admin_id) " ..
+        "VALUES ($1, $2, $3, $4, current_date - 30, $5::bigint, $6::bigint) RETURNING id",
+        { spec.slug, spec.name, spec.hcb, spec.poc, tostring(spec.manager.id), tostring(sam.id) }
+    )
+    local programKey = auth.createProgramKey(spec.name .. " (coins)", program.id, spec.manager.id, sam.id)
+    if not programKey then
+        fail("Couldn't create the coins key for " .. spec.name)
+    end
+    table.insert(keys, programKey)
+    for i = 1, spec.entries do
+        entryId = entryId + 1
+        local club = pick(CLUBS)
+        local revoke = i % 6 == 0
+        local amount = revoke and -math.random(5, 20) or math.random(10, 100)
+        conn:execute(
+            "INSERT INTO coin_entries (platform_entry_id, program_id, key_id, kind, club_id, club_name, amount, reason, " ..
+            "external_id, created_at, paid_at, paid_by, paid_note) " ..
+            "VALUES ($1::bigint, $2::bigint, $3::bigint, $4, $5, $6, $7::int, $8, $9, " ..
+            "now() - ($10::int * interval '1 day'), CASE WHEN $11 = 'paid' THEN now() - interval '2 days' END, " ..
+            "CASE WHEN $11 = 'paid' THEN $12 END, CASE WHEN $11 = 'paid' THEN 'HCB transfer (seed)' END)",
+            {
+                tostring(entryId), tostring(program.id), tostring(programKey.id), revoke and "revoke" or "award",
+                club[1], club[2], tostring(amount), revoke and REASONS[4] or pick({ REASONS[1], REASONS[2], REASONS[3] }),
+                spec.slug .. "_" .. i, tostring(spec.entries - i + 1), i <= spec.paid and "paid" or "owed", sam.email,
+            }
+        )
+    end
+    programCount = programCount + 1
+end
+
+print("Seeded " .. #people .. " people, " .. #keys .. " keys, " .. programCount .. " coin programs, " ..
+    REQUEST_COUNT .. " requests and " .. AUDIT_COUNT .. " audit rows.")
 print("With ADMIN_DEV_LOGIN=1 set, sign in as any of them at " .. os.getenv("PUBLIC_URL"):gsub("/+$", "") .. "/admin/dev-login")
 for _, person in ipairs(people) do
     print(string.format("  %-10s %s", person.role, person.email))

@@ -105,6 +105,18 @@
       .perm-read { background: rgba(51, 142, 218, 0.16); color: var(--blue); }
       .perm-write { background: rgba(255, 140, 55, 0.16); color: #c96a1f; }
       .perm-admin { background: rgba(236, 55, 80, 0.16); color: var(--red); }
+      .perm-coins { background: rgba(51, 214, 166, 0.16); color: #1f9e79; }
+      .owed { color: #c96a1f; font-weight: 600; }
+      .credit { color: var(--blue); font-weight: 600; }
+      .program-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+      .program-head h2 { margin: 0; font-size: 18px; }
+      .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+      .fields label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+      .status-lines { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 12px; }
+      .status-lines dt { color: var(--muted); }
+      .status-lines dd { margin: 0; }
+      button.link { border: 0; background: transparent; color: var(--blue); font: inherit; font-weight: 600; padding: 0; cursor: pointer; }
+      button.link:hover { text-decoration: underline; }
       button.btn, select, input {
         font: inherit;
         color: var(--text);
@@ -201,6 +213,11 @@
       </div>
     </header>
 
+    <div class="banner" id="coins-banner" hidden>
+      <span id="coins-banner-text"></span>
+      <button class="btn small" id="coins-banner-open">Open the Coins card</button>
+    </div>
+
     <div class="banner" id="impersonation" hidden>
       <span id="impersonation-text"></span>
       <button class="btn small" id="impersonation-stop">Stop viewing as them</button>
@@ -209,6 +226,7 @@
     <nav>
       <button data-tab="overview" class="active">Overview</button>
       <button data-tab="keys">API keys</button>
+      <button data-tab="programs" data-can="manage_programs" hidden>Programs</button>
       <button data-tab="requests">Requests</button>
       <button data-tab="admins" data-can="manage_people" hidden>People</button>
       <button data-tab="audit" data-can="view_audit" hidden>Audit log</button>
@@ -217,6 +235,11 @@
     <main>
       <section id="tab-overview" class="active">
         <div class="stats" id="stats"></div>
+        <div class="card" id="coins-card" data-can="manage_programs" hidden>
+          <h2>Coins</h2>
+          <dl class="status-lines" id="coins-status"></dl>
+          <button class="btn" id="coins-test">Test connection</button>
+        </div>
         <div class="card">
           <h2>Requests, last 14 days</h2>
           <div class="chart" id="chart"></div>
@@ -248,6 +271,86 @@
           <h2 id="keys-title">All keys</h2>
           <p class="muted" id="keys-note" style="margin: -4px 0 12px" hidden></p>
           <div class="table-wrap"><table id="keys-table"></table></div>
+        </div>
+      </section>
+
+      <section id="tab-programs">
+        <div id="programs-list-view">
+          <div class="card">
+            <h2>Add a program</h2>
+            <form id="program-form">
+              <div class="fields">
+                <label>Name shown to leaders<input type="text" id="program-name" placeholder="Boba Drops" required maxlength="80" /></label>
+                <label>Slug (can't change later)<input type="text" id="program-slug" placeholder="boba-drops" required maxlength="40" /></label>
+                <label>HCB org<input type="text" id="program-hcb" placeholder="boba-drops" maxlength="100" /></label>
+                <label>Approving HQ POC<input type="text" id="program-poc" placeholder="Name or Slack handle" required maxlength="100" /></label>
+                <label>Approved on<input type="date" id="program-approved" /></label>
+                <label>Manager<select id="program-manager"></select></label>
+              </div>
+              <div class="toolbar" style="margin: 12px 0 0">
+                <button class="btn primary" type="submit">Add program</button>
+                <span class="muted">Only add a program once its HQ POC has approved it. Its key is created from the program's page.</span>
+              </div>
+            </form>
+          </div>
+          <div class="card">
+            <h2>Programs</h2>
+            <div class="table-wrap"><table id="programs-table"></table></div>
+          </div>
+        </div>
+
+        <div id="program-view" hidden>
+          <div class="program-head">
+            <button class="btn" id="program-back">All programs</button>
+            <h2 id="program-title"></h2>
+            <span id="program-flag"></span>
+          </div>
+          <div class="stats" id="program-stats"></div>
+          <div class="grid2">
+            <div class="card">
+              <h2>Settings</h2>
+              <form id="program-edit">
+                <div class="fields">
+                  <label>Name shown to leaders<input type="text" id="edit-name" required maxlength="80" /></label>
+                  <label>HCB org<input type="text" id="edit-hcb" maxlength="100" /></label>
+                  <label>Approving HQ POC<input type="text" id="edit-poc" required maxlength="100" /></label>
+                  <label>Approved on<input type="date" id="edit-approved" /></label>
+                  <label>Manager<select id="edit-manager"></select></label>
+                </div>
+                <div class="toolbar" style="margin: 12px 0 0">
+                  <button class="btn primary" type="submit" id="edit-save">Save</button>
+                  <button class="btn danger" type="button" id="program-archive">Archive</button>
+                </div>
+              </form>
+            </div>
+            <div class="card">
+              <h2>Key</h2>
+              <div id="program-key"></div>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Entries</h2>
+            <div class="toolbar">
+              <select id="entries-status">
+                <option value="owed">Owed</option>
+                <option value="paid">Paid</option>
+                <option value="">All</option>
+              </select>
+              <input type="text" id="entries-club" placeholder="Club name or ID" />
+              <input type="date" id="entries-from" title="From" />
+              <input type="date" id="entries-to" title="To" />
+              <button class="btn" id="entries-apply">Apply</button>
+              <button class="btn" id="entries-export">Export CSV</button>
+            </div>
+            <div class="toolbar">
+              <span class="muted" id="selection-summary">Nothing selected</span>
+              <button class="btn" id="mark-paid">Mark selected as paid</button>
+              <button class="btn" id="mark-owed">Mark selected as owed</button>
+              <button class="btn" id="mark-all-paid">Mark everything owed as paid</button>
+            </div>
+            <div class="table-wrap"><table id="entries-table"></table></div>
+            <div class="more"><button class="btn" id="entries-more">Load more</button></div>
+          </div>
         </div>
       </section>
 
@@ -313,7 +416,7 @@
     <div class="toast" id="toast"></div>
 
     <script>
-      const state = { me: null, keys: [], admins: [], requestsBefore: "" };
+      const state = { me: null, keys: [], admins: [], requestsBefore: "", programs: [], program: null, entries: [], entriesBefore: "", selected: new Map() };
       const ALL_PERMS = ["read", "write", "admin"];
       const DELEGABLE_PERMS = ["read", "write"];
       const ASSIGNABLE_ROLES = ["keyholder", "admin"];
@@ -346,6 +449,7 @@
       }
 
       function canManage(key) {
+        if (key.perms === "coins") return false;
         const scope = can("manage_keys");
         return scope === "all" || (scope === "own" && isMine(key));
       }
@@ -450,6 +554,7 @@
       }
 
       function ownerCell(key) {
+        if (key.perms === "coins") return key.owner_name || el("span", { class: "muted" }, "No manager");
         if (can("assign_keys")) {
           const owner = el("select", { onchange: () => changeOwner(key, owner) }, ownerOptions(key.owner_admin_id));
           return owner;
@@ -569,6 +674,7 @@
       }
 
       function permsCell(key) {
+        if (key.perms === "coins") return el("span", {}, permBadge("coins"), " ", el("span", { class: "muted" }, key.program_name || "archived program"));
         const options = grantablePerms();
         if (!canManage(key) || !options.includes(key.perms)) return permBadge(key.perms);
         const select = el("select", { onchange: () => changePerms(key, select) },
@@ -757,7 +863,235 @@
           "No admin actions yet");
       }
 
-      const loaders = { overview: loadOverview, keys: loadKeys, requests: () => loadRequests(false), admins: loadAdmins, audit: loadAudit };
+      function coins(value) {
+        const n = Number(value || 0);
+        return (n > 0 ? "" : n < 0 ? "−" : "") + Math.abs(n).toLocaleString();
+      }
+
+      function owedCell(value) {
+        const n = Number(value || 0);
+        if (n > 0) return el("span", { class: "owed" }, num(n) + " owed");
+        if (n < 0) return el("span", { class: "credit" }, num(-n) + " credit");
+        return el("span", { class: "muted" }, "settled");
+      }
+
+      function managerOptions(selected) {
+        return [
+          el("option", { value: "", selected: !selected }, "No manager"),
+          ...state.admins.map((a) => el("option", { value: String(a.id), selected: String(selected) === String(a.id) }, a.name)),
+        ];
+      }
+
+      function daysUntil(value) {
+        const time = new Date(value).getTime();
+        if (isNaN(time)) return null;
+        return Math.floor((time - Date.now()) / 86400000);
+      }
+
+      async function loadCoinsStatus() {
+        if (!can("manage_programs")) return;
+        const status = await api("/admin/api/coins/status");
+        const days = status.token_expires_at ? daysUntil(status.token_expires_at) : null;
+        const failing = status.last_error_at && (!status.last_success_at || new Date(status.last_error_at) > new Date(status.last_success_at));
+        const lines = [
+          ["Platform token", status.configured ? "Set" : el("span", { class: "warning" }, "Not set: add PLATFORM_API_TOKEN in Orchard")],
+          ["Token expires", status.token_expires_at ? el("span", { class: days !== null && days < 30 ? "warning" : "" }, new Date(status.token_expires_at).toLocaleDateString() + (days !== null ? " (" + days + " days)" : "")) : el("span", { class: "muted" }, "Not known until the first call")],
+          ["Last successful call", ago(status.last_success_at)],
+          ["Last error", status.last_error ? el("span", { class: failing ? "warning" : "muted" }, status.last_error) : el("span", { class: "muted" }, "None since the last restart")],
+        ];
+        document.getElementById("coins-status").replaceChildren(...lines.flatMap(([label, value]) => [el("dt", {}, label), el("dd", {}, value)]));
+
+        let warning = "";
+        if (status.configured && failing) warning = "Coin requests to the Clubs platform are failing: " + status.last_error;
+        else if (days !== null && days < 30) warning = "The Clubs platform token expires in " + days + " days. Mint a new one, put it in Orchard and redeploy.";
+        document.getElementById("coins-banner").hidden = !warning;
+        document.getElementById("coins-banner-text").textContent = warning;
+      }
+
+      async function loadPrograms() {
+        document.getElementById("programs-list-view").hidden = false;
+        document.getElementById("program-view").hidden = true;
+        document.getElementById("program-manager").replaceChildren(...managerOptions(""));
+        const data = await api("/admin/api/programs");
+        state.programs = list(data.programs);
+        table("programs-table", [{ label: "Program" }, { label: "Manager" }, { label: "Approved by" }, { label: "Owed", num: true }, { label: "Net given", num: true }, { label: "Last activity" }, { label: "Key" }],
+          state.programs.map((p) => el("tr", {},
+            el("td", {}, el("button", { class: "link", onclick: () => openProgram(p.id) }, p.name), " ", el("code", {}, p.slug), p.archived_at && el("span", { class: "badge s4", style: "margin-left: 6px" }, "archived")),
+            el("td", {}, p.manager_name || el("span", { class: "muted" }, "None")),
+            el("td", {}, p.poc, p.approved_on && el("span", { class: "muted" }, " on " + p.approved_on)),
+            el("td", { class: "num" }, owedCell(p.owed)),
+            el("td", { class: "num" }, num(p.net)),
+            el("td", {}, ago(p.last_activity)),
+            el("td", {}, p.key_id ? el("code", {}, p.key_prefix + "…") : el("span", { class: "muted" }, p.archived_at ? "—" : "No key yet"))
+          )),
+          "No programs yet");
+      }
+
+      function renderProgram(p) {
+        state.program = p;
+        document.getElementById("programs-list-view").hidden = true;
+        document.getElementById("program-view").hidden = false;
+        document.getElementById("program-title").textContent = p.name;
+        document.getElementById("program-flag").replaceChildren(el("code", {}, p.slug), p.archived_at ? el("span", { class: "badge s4", style: "margin-left: 6px" }, "archived") : "");
+        const tiles = [["Awarded", num(p.awarded)], ["Revoked", num(p.revoked)], ["Net given", num(p.net)], ["Paid for", coins(p.paid)], ["Owed", coins(p.owed)]];
+        document.getElementById("program-stats").replaceChildren(
+          ...tiles.map(([label, value]) => el("div", { class: "stat" }, el("div", { class: "label" }, label), el("div", { class: "value" }, value)))
+        );
+        document.getElementById("edit-name").value = p.name || "";
+        document.getElementById("edit-hcb").value = p.hcb_org || "";
+        document.getElementById("edit-poc").value = p.poc || "";
+        document.getElementById("edit-approved").value = p.approved_on || "";
+        document.getElementById("edit-manager").replaceChildren(...managerOptions(p.manager_admin_id));
+        document.getElementById("program-archive").hidden = !!p.archived_at;
+        document.getElementById("mark-all-paid").disabled = Number(p.owed_rows || 0) === 0;
+
+        const keyBox = document.getElementById("program-key");
+        if (p.archived_at) {
+          keyBox.replaceChildren(el("p", { class: "muted", style: "margin: 0" }, "Archived programs have no key. Their history stays here."));
+        } else if (p.key_id) {
+          keyBox.replaceChildren(
+            el("p", { style: "margin: 0 0 12px" }, el("code", {}, p.key_prefix + "…"), " ",
+              el("span", { class: "muted" }, "assigned to " + (p.manager_name || "nobody") + (p.key_rotated_at ? ", rotated " + new Date(p.key_rotated_at).toLocaleDateString() : ""))),
+            el("div", { class: "actions" },
+              el("button", { class: "btn", onclick: rotateProgramKey }, "Rotate"),
+              el("button", { class: "btn", onclick: () => viewRequests({ id: p.key_id }) }, "Requests"))
+          );
+        } else {
+          keyBox.replaceChildren(
+            el("p", { class: "muted", style: "margin: 0 0 12px" }, "No key yet. The key is shown once, then give it to the program's manager."),
+            el("button", { class: "btn primary", onclick: createProgramKey }, "Create key")
+          );
+        }
+      }
+
+      function entryRow(e) {
+        const box = el("input", { type: "checkbox", checked: state.selected.has(String(e.id)) });
+        box.addEventListener("change", () => {
+          if (box.checked) state.selected.set(String(e.id), e);
+          else state.selected.delete(String(e.id));
+          renderSelection();
+        });
+        const paidTitle = e.paid_at ? "Paid " + new Date(e.paid_at).toLocaleString() + (e.paid_by ? " by " + e.paid_by : "") + (e.paid_note ? ": " + e.paid_note : "") : null;
+        return el("tr", {},
+          el("td", {}, box),
+          el("td", {}, when(e.created_at)),
+          el("td", { title: e.club_id || null }, e.club_name || e.club_id || el("span", { class: "muted" }, "unknown")),
+          el("td", {}, el("span", { class: "badge " + (e.kind === "revoke" ? "s4" : "s2") }, e.kind)),
+          el("td", { class: "num" }, coins(e.amount)),
+          el("td", { class: "wrap" }, e.reason || ""),
+          el("td", {}, el("code", {}, e.external_id)),
+          el("td", { title: paidTitle }, e.paid_at ? el("span", { class: "badge s2" }, "paid") : el("span", { class: "badge s4" }, "owed"))
+        );
+      }
+
+      const entryHeaders = [{ label: "" }, { label: "Date" }, { label: "Club" }, { label: "Type" }, { label: "Coins", num: true }, { label: "Reason" }, { label: "External ID" }, { label: "Status" }];
+
+      function entriesQuery(extra) {
+        return new URLSearchParams({
+          id: state.program.id,
+          status: document.getElementById("entries-status").value,
+          club: document.getElementById("entries-club").value.trim(),
+          from: document.getElementById("entries-from").value,
+          to: document.getElementById("entries-to").value,
+          ...extra,
+        }).toString();
+      }
+
+      async function loadEntries(append) {
+        const data = await api("/admin/api/programs/entries?" + entriesQuery({ before: append ? state.entriesBefore : "" }));
+        renderProgram(data.program);
+        const rows = list(data.entries);
+        state.entries = append ? state.entries.concat(rows) : rows;
+        const body = document.querySelector("#entries-table tbody");
+        if (append && body) rows.forEach((e) => body.append(entryRow(e)));
+        else table("entries-table", entryHeaders, rows.map(entryRow), "No entries match these filters");
+        state.entriesBefore = data.next_before ? String(data.next_before) : "";
+        document.getElementById("entries-more").disabled = !data.next_before;
+        renderSelection();
+      }
+
+      function renderSelection() {
+        const picked = [...state.selected.values()];
+        const total = picked.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+        document.getElementById("selection-summary").textContent = picked.length
+          ? picked.length + " selected, " + coins(total) + " coins"
+          : "Nothing selected";
+      }
+
+      async function openProgram(id) {
+        state.selected.clear();
+        state.program = { id };
+        document.getElementById("entries-status").value = "owed";
+        document.getElementById("entries-club").value = "";
+        document.getElementById("entries-from").value = "";
+        document.getElementById("entries-to").value = "";
+        await act(() => loadEntries(false));
+      }
+
+      async function reloadProgram() {
+        state.selected.clear();
+        await act(() => loadEntries(false));
+      }
+
+      async function markPaid() {
+        const picked = [...state.selected.values()].filter((e) => !e.paid_at);
+        if (!picked.length) return toast("Select owed rows first", true);
+        const total = picked.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+        if (!confirm("Mark " + picked.length + " rows (" + coins(total) + " coins) as paid?")) return;
+        const note = prompt("Note for these rows, e.g. the HCB transfer link (optional)", "");
+        if (note === null) return;
+        const result = await act(() => api("/admin/api/programs/paid", { id: state.program.id, entry_ids: picked.map((e) => e.id), note }));
+        if (result) toast(result.count + " rows (" + coins(result.coins) + " coins) marked as paid");
+        await reloadProgram();
+      }
+
+      async function markAllPaid() {
+        const p = state.program;
+        if (!confirm("Mark every owed row of " + p.name + " (" + num(p.owed_rows) + " rows, " + coins(p.owed) + " coins) as paid?")) return;
+        const note = prompt("Note for these rows, e.g. the HCB transfer link (optional)", "");
+        if (note === null) return;
+        const result = await act(() => api("/admin/api/programs/paid", { id: p.id, all_owed: true, note }));
+        if (result) toast(result.count + " rows (" + coins(result.coins) + " coins) marked as paid");
+        await reloadProgram();
+      }
+
+      async function markOwed() {
+        const picked = [...state.selected.values()].filter((e) => e.paid_at);
+        if (!picked.length) return toast("Select paid rows first", true);
+        if (!confirm("Mark " + picked.length + " paid rows as owed again?")) return;
+        const result = await act(() => api("/admin/api/programs/owed", { id: state.program.id, entry_ids: picked.map((e) => e.id) }));
+        if (result) toast(result.count + " rows marked as owed");
+        await reloadProgram();
+      }
+
+      async function createProgramKey() {
+        const p = state.program;
+        if (!confirm("Create the coins key for " + p.name + "? It can award and revoke coins for this program.")) return;
+        const data = await act(() => api("/admin/api/programs/key", { id: p.id }));
+        if (data) showSecret("Coins key for " + p.name, data.key, "Copy this key now and give it to the program's manager. It won't be shown again.");
+        await reloadProgram();
+      }
+
+      async function rotateProgramKey() {
+        const p = state.program;
+        if (!confirm("Rotate the coins key for " + p.name + "? The current key stops working immediately.")) return;
+        const data = await act(() => api("/admin/api/programs/key/rotate", { id: p.id }));
+        if (data) showSecret("New coins key for " + p.name, data.key, "Copy this key now and give it to the program's manager. It won't be shown again.");
+        await reloadProgram();
+      }
+
+      async function archiveProgram() {
+        const p = state.program;
+        if (!confirm("Archive " + p.name + "? Its key is deleted right away and it can't award or revoke coins anymore. Its entries and payments stay here.")) return;
+        const done = await act(() => api("/admin/api/programs/archive", { id: p.id }), p.name + " archived");
+        if (done) await reloadProgram();
+      }
+
+      function slugFrom(name) {
+        return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+      }
+
+      const loaders = { overview: async () => { await loadOverview(); await loadCoinsStatus(); }, keys: loadKeys, programs: loadPrograms, requests: () => loadRequests(false), admins: loadAdmins, audit: loadAudit };
 
       function availableTab(name) {
         const button = document.querySelector('nav button[data-tab="' + name + '"]');
@@ -836,6 +1170,61 @@
         document.getElementById("new-owner").replaceChildren(...ownerOptions(state.me.admin_id));
       });
 
+      document.getElementById("program-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const body = {
+          name: document.getElementById("program-name").value.trim(),
+          slug: document.getElementById("program-slug").value.trim(),
+          hcb_org: document.getElementById("program-hcb").value.trim(),
+          poc: document.getElementById("program-poc").value.trim(),
+          approved_on: document.getElementById("program-approved").value,
+          manager_id: document.getElementById("program-manager").value,
+        };
+        const created = await act(() => api("/admin/api/programs/create", body), body.name + " added");
+        if (created) {
+          document.getElementById("program-form").reset();
+          delete document.getElementById("program-slug").dataset.touched;
+          await openProgram(created.id);
+        }
+      });
+      document.getElementById("program-name").addEventListener("input", (event) => {
+        const slug = document.getElementById("program-slug");
+        if (!slug.dataset.touched) slug.value = slugFrom(event.target.value);
+      });
+      document.getElementById("program-slug").addEventListener("input", (event) => { event.target.dataset.touched = "1"; });
+      document.getElementById("program-edit").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const body = {
+          id: state.program.id,
+          name: document.getElementById("edit-name").value.trim(),
+          hcb_org: document.getElementById("edit-hcb").value.trim(),
+          poc: document.getElementById("edit-poc").value.trim(),
+          approved_on: document.getElementById("edit-approved").value,
+          manager_id: document.getElementById("edit-manager").value,
+        };
+        const done = await act(() => api("/admin/api/programs/update", body), "Program saved");
+        if (done) await reloadProgram();
+      });
+      document.getElementById("program-archive").addEventListener("click", archiveProgram);
+      document.getElementById("program-back").addEventListener("click", () => loadPrograms().catch((e) => toast(e.message, true)));
+      document.getElementById("entries-apply").addEventListener("click", reloadProgram);
+      document.getElementById("entries-status").addEventListener("change", reloadProgram);
+      document.getElementById("entries-club").addEventListener("keydown", (e) => { if (e.key === "Enter") reloadProgram(); });
+      document.getElementById("entries-more").addEventListener("click", () => act(() => loadEntries(true)));
+      document.getElementById("entries-export").addEventListener("click", () => { location.href = "/admin/api/programs/export?" + entriesQuery({}); });
+      document.getElementById("mark-paid").addEventListener("click", markPaid);
+      document.getElementById("mark-owed").addEventListener("click", markOwed);
+      document.getElementById("mark-all-paid").addEventListener("click", markAllPaid);
+      document.getElementById("coins-test").addEventListener("click", async () => {
+        await act(() => api("/admin/api/coins/test", {}), "Connected to the Clubs platform");
+        await loadCoinsStatus().catch((e) => toast(e.message, true));
+      });
+      document.getElementById("coins-banner-open").addEventListener("click", async () => {
+        switchTab("overview");
+        await loaders.overview().catch((e) => toast(e.message, true));
+        document.getElementById("coins-card").scrollIntoView({ behavior: "smooth" });
+      });
+
       document.getElementById("impersonation-stop").addEventListener("click", async () => {
         const done = await act(() => api("/admin/api/impersonate/stop", {}));
         if (done) {
@@ -873,6 +1262,7 @@
           state.me = await api("/admin/api/me");
           await loadAdminsList();
           applyRole();
+          if (can("manage_programs")) loadCoinsStatus().catch(() => {});
           await loadKeys();
           const tab = availableTab((location.hash || "#overview").slice(1));
           switchTab(tab);

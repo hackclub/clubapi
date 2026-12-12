@@ -39,6 +39,95 @@ components:
         club_name:
           type: string
           description: Present when found and the member is linked to a club
+    CoinsRequest:
+      type: object
+      required: [amount, reason, external_id]
+      properties:
+        club:
+          type: string
+          description: The club's name (case-insensitive). Send this or club_id, not both.
+          example: "Example Hack Club"
+        club_id:
+          type: string
+          description: The club's Airtable record ID or platform UUID, for when two clubs share a name
+        amount:
+          type: integer
+          minimum: 1
+          maximum: 10000
+          example: 50
+        reason:
+          type: string
+          maxLength: 500
+          description: Shown to the club's leaders
+          example: "Shop prize"
+        external_id:
+          type: string
+          maxLength: 120
+          description: Your own ID for this award or revoke (an order ID, say). Sending it again never moves coins twice.
+          example: "order_8812"
+        dry_run:
+          type: boolean
+          description: Check the request and see the club's balance before and after, without moving coins
+    CoinsEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          enum: [award, revoke]
+        external_id:
+          type: string
+        club:
+          type: object
+          properties:
+            id:
+              type: string
+              description: Airtable record ID
+            name:
+              type: string
+        amount:
+          type: integer
+          description: Negative for revokes
+        reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        given_after:
+          type: integer
+          description: What your program has given this club after this entry, net (awards and revokes only)
+        already_done:
+          type: boolean
+          description: Present and true when this external_id had already been sent; nothing moved this time
+    CoinsError:
+      type: object
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+          enum: [invalid_request, not_a_coins_key, program_inactive, club_not_found, club_ambiguous, club_dormant, idempotency_conflict, exceeds_given, coins_spent, platform_unreachable, coins_unavailable, rate_limited]
+        candidates:
+          type: array
+          description: With club_ambiguous, the clubs sharing that name; resend with club_id
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              airtable_record_id:
+                type: string
+              name:
+                type: string
+              place:
+                type: string
+        given:
+          type: integer
+          description: With exceeds_given, what your program has given this club
+        balance:
+          type: integer
+          description: With coins_spent, what the club holds now
 security:
   - {}
   - ApiKeyAuth: []
@@ -1384,3 +1473,181 @@ paths:
                   error:
                     type: string
                     example: "Unauthorized"
+
+  ###################
+  # PROGRAM COINS
+  ###################
+  /coins/award:
+    post:
+      summary: Award coins to a club
+      description: |
+        Adds coins to a club's balance on the Clubs platform. Needs your program's `coins` key; the key decides the program, and the club's leaders are told by email and Slack.
+        Parameters can be sent as a JSON body or in the query string.
+        Sending the same `external_id` again never awards twice: you get `200` with `already_done`. If the platform can't be reached you get `502`; send the same request again.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoinsRequest'
+      responses:
+        '201':
+          description: Awarded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoinsEntry'
+        '200':
+          description: Already done (same external_id, same club and amount), or a dry run
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoinsEntry'
+        '401':
+          description: Missing or unknown key
+        '403':
+          description: The key isn't a coins key, or its program is no longer active
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoinsError'
+        '404':
+          description: No club with that name or ID (club_not_found)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoinsError'
+        '409':
+          description: Two clubs share that name (club_ambiguous, with candidates), or this external_id was used with another club or amount (idempotency_conflict)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoinsError'
+        '422':
+          description: A field is invalid (invalid_request) or the club is dormant (club_dormant)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoinsError'
+        '502':
+          description: The Clubs platform couldn't be reached; send the same request again
+        '503':
+          description: Coins aren't available right now (coins_unavailable)
+
+  /coins/revoke:
+    post:
+      summary: Take back coins from a club
+      description: |
+        Takes coins back from a club, for example when an order is cancelled. You can only take back what your program has given that club, net of earlier revokes (`exceeds_given` otherwise).
+        If the club has already spent the coins, the revoke is refused with `coins_spent`: contact HQ to sort it out.
+        `external_id` works as for awards: sending it again never revokes twice.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CoinsRequest'
+      responses:
+        '201':
+          description: Taken back; amount is negative
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoinsEntry'
+        '200':
+          description: Already done, or a dry run
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoinsEntry'
+        '409':
+          description: The club already spent these coins (coins_spent, with balance), two clubs share that name, or an external_id conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoinsError'
+        '422':
+          description: More than your program gave this club (exceeds_given, with given), or an invalid field
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoinsError'
+        '502':
+          description: The Clubs platform couldn't be reached; send the same request again
+        '503':
+          description: Coins aren't available right now (coins_unavailable)
+
+  /coins/given:
+    get:
+      summary: What your program has given a club
+      description: Awarded, revoked and net for one club, from your program only. The net is the most you can still revoke.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - in: query
+          name: club
+          schema:
+            type: string
+          description: The club's name (or use club_id)
+        - in: query
+          name: club_id
+          schema:
+            type: string
+          description: The club's Airtable record ID or platform UUID
+      responses:
+        '200':
+          description: Totals for this club
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  club:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                  awarded:
+                    type: integer
+                  revoked:
+                    type: integer
+                  given:
+                    type: integer
+
+  /coins/history:
+    get:
+      summary: Your program's awards and revokes
+      description: Newest first, 50 a page. Pass next_cursor back as cursor for the next page.
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - in: query
+          name: club
+          schema:
+            type: string
+          description: Only this club (name or Airtable record ID)
+        - in: query
+          name: cursor
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: A page of entries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CoinsEntry'
+                  next_cursor:
+                    type: integer
+                    nullable: true

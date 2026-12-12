@@ -67,6 +67,38 @@ local MIGRATIONS = {
     "CREATE UNIQUE INDEX IF NOT EXISTS admins_single_superadmin_role_idx ON admins (role) WHERE role = 'superadmin'",
     "UPDATE admins SET is_superadmin = (role = 'superadmin') WHERE is_superadmin IS DISTINCT FROM (role = 'superadmin')",
     "CREATE UNIQUE INDEX IF NOT EXISTS admins_single_superadmin_idx ON admins (is_superadmin) WHERE is_superadmin",
+    "CREATE TABLE IF NOT EXISTS coin_programs (" ..
+        "id bigserial PRIMARY KEY, " ..
+        "slug text NOT NULL UNIQUE, " ..
+        "name text NOT NULL, " ..
+        "hcb_org text, " ..
+        "poc text NOT NULL, " ..
+        "approved_on date, " ..
+        "manager_admin_id bigint REFERENCES admins (id) ON DELETE SET NULL, " ..
+        "created_by_admin_id bigint REFERENCES admins (id) ON DELETE SET NULL, " ..
+        "synced_after bigint NOT NULL DEFAULT 0, " ..
+        "archived_at timestamptz, " ..
+        "created_at timestamptz NOT NULL DEFAULT now())",
+    "ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS program_id bigint REFERENCES coin_programs (id) ON DELETE SET NULL",
+    "CREATE UNIQUE INDEX IF NOT EXISTS api_keys_program_idx ON api_keys (program_id) WHERE program_id IS NOT NULL",
+    "CREATE TABLE IF NOT EXISTS coin_entries (" ..
+        "id bigserial PRIMARY KEY, " ..
+        "platform_entry_id bigint NOT NULL UNIQUE, " ..
+        "program_id bigint NOT NULL REFERENCES coin_programs (id) ON DELETE RESTRICT, " ..
+        "key_id bigint, " ..
+        "kind text NOT NULL CHECK (kind IN ('award', 'revoke')), " ..
+        "club_id text, " ..
+        "club_platform_id text, " ..
+        "club_name text, " ..
+        "amount integer NOT NULL, " ..
+        "reason text, " ..
+        "external_id text NOT NULL, " ..
+        "created_at timestamptz NOT NULL, " ..
+        "recorded_at timestamptz NOT NULL DEFAULT now(), " ..
+        "paid_at timestamptz, " ..
+        "paid_by text, " ..
+        "paid_note text)",
+    "CREATE INDEX IF NOT EXISTS coin_entries_program_idx ON coin_entries (program_id, id)",
 }
 
 function db.open(options)

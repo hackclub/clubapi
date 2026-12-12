@@ -10,6 +10,8 @@ local db = require("utils/db")
 local admin = require("utils/admin")
 local requestlog = require("utils/requestlog")
 local platform = require("utils/platform")
+local coins = require("utils/coins")
+local integration = require("utils/integration")
 
 
 local NOT_IMPLEMENTED = {
@@ -278,7 +280,7 @@ end
 
 local function rateLimited(handler)
     return function(req, res)
-        if not auth.checkRead(req:headers().authorization) then
+        if not auth.checkKey(req:headers().authorization) then
             if isRateLimited(clientIp(req)) then
                 res:set_status_code(429)
                 return {error = "Too many requests"}
@@ -1499,6 +1501,9 @@ local function managedKey(ctx, res, id)
     if not key then
         return nil, failure(res, 404, "Key not found")
     end
+    if key.perms == "coins" then
+        return nil, failure(res, 403, "Coins keys are managed on the Programs page")
+    end
     local scope = admin.can(ctx.actor, "manage_keys")
     if scope == "all" or (scope == "own" and sameId(key.owner_admin_id, ctx.actor.id)) then
         return key
@@ -1838,6 +1843,10 @@ rawPost(server, "/admin/api/keys/owner", adminOnly(function(req, res, ctx)
     if owner == nil then
         return failure(res, 400, "Owner must be someone on the People list")
     end
+    local current = auth.getKeyById(body.id)
+    if current and current.perms == "coins" then
+        return failure(res, 403, "A coins key belongs to its program's manager; change the manager on the Programs page")
+    end
     local updated, err = auth.setOwnerById(body.id, owner)
     if not updated then
         return failure(res, err == "invalid_id" and 400 or 404, "Key not found")
@@ -1972,6 +1981,463 @@ rawPost(server, "/admin/api/admins/emails/remove", adminOnly(function(req, res, 
     return {success = true}
 end, {mutating = true, can = "manage_people"}))
 
+local COINS_SYNC_INTERVAL_MS = 10 * 60 * 1000
+local COINS_SYNC_PAGE_SIZE = 500
+local COINS_SYNC_MAX_PAGES = 20
+local COINS_HISTORY_PAGE_SIZE = 50
+local ADMIN_ENTRIES_PAGE_SIZE = 100
+local MAX_PAID_NOTE_LENGTH = 300
+local coinsSyncing = false
+
+local function coinsError(res, status, code, message, extra)
+    res:set_status_code(status)
+    local body = {error = message, code = code}
+    for key, value in pairs(extra or {}) do
+        if key ~= "status" and key ~= "code" and key ~= "message" then
+            body[key] = value
+        end
+    end
+    return body
+end
+
+local function coinsCaller(req, res)
+    local keyRow = auth.identify(req:headers().authorization)
+    if not keyRow then
+        return nil, nil, unauthorized(res)
+    end
+    if keyRow.perms ~= "coins" then
+        return nil, nil, coinsError(res, 403, "not_a_coins_key", "This key can't award or revoke coins")
+    end
+    local program = coins.programById(keyRow.program_id)
+    if not program or program.archived_at then
+        return nil, nil, coinsError(res, 403, "program_inactive", "This key's program is no longer active")
+    end
+    return keyRow, program
+end
+
+local function coinsInput(req)
+    local input = {}
+    for name, value in pairs(url.parse_query(req:uri())) do
+        input[name] = url.strip_quotes(value)
+    end
+    for name, value in pairs(jsonBody(req)) do
+        input[name] = value
+    end
+    return input
+end
+
+local function platformClub(data)
+    if type(data) == "table" and type(data.club) == "table" then
+        return data.club
+    end
+    return {}
+end
+
+local function coinsMovement(kind)
+    return function(req, res)
+        local keyRow, program, denied = coinsCaller(req, res)
+        if not keyRow then
+            return denied
+        end
+        local input, invalid = coins.validAward(coinsInput(req))
+        if not input then
+            return coinsError(res, 422, "invalid_request", invalid)
+        end
+
+        local send = kind == "revoke" and integration.revoke or integration.award
+        local data, err, status = send({
+            club = input.club,
+            club_id = input.club_id,
+            amount = input.amount,
+            program = program.slug,
+            program_name = program.name,
+            external_id = input.external_id,
+            reason = input.reason,
+            dry_run = input.dry_run,
+        })
+        if not data then
+            return coinsError(res, err.status, err.code, err.message, err)
+        end
+
+        local club = platformClub(data)
+        if input.dry_run then
+            return {
+                dry_run = true,
+                club = {id = club.airtable_record_id, name = club.name},
+                amount = kind == "revoke" and -input.amount or input.amount,
+                balance_before = data.balance_before,
+                balance_after = data.balance_after,
+            }
+        end
+
+        local amount = math.abs(tonumber(data.amount) or input.amount)
+        if kind == "revoke" then
+            amount = -amount
+        end
+        local entry = {
+            platform_entry_id = data.entry_id,
+            program_id = program.id,
+            key_id = keyRow.id,
+            kind = kind,
+            club_id = club.airtable_record_id,
+            club_platform_id = club.id,
+            club_name = club.name,
+            amount = amount,
+            reason = input.reason,
+            external_id = input.external_id,
+            created_at = data.created_at,
+        }
+        local recorded = tonumber(data.entry_id) and coins.recordEntry(entry)
+        if not recorded then
+            print({ error = "coins_record_failed", program = program.slug, external_id = input.external_id })
+        end
+
+        local answer = coins.publicEntry(recorded or {
+            id = nil,
+            kind = kind,
+            external_id = input.external_id,
+            club_id = club.airtable_record_id,
+            club_name = club.name,
+            amount = amount,
+            reason = input.reason,
+            created_at = data.created_at,
+        })
+        answer.given_after = data.given_after
+        local applied = data.applied == true or data.revoked == true
+        if applied then
+            res:set_status_code(201)
+        else
+            res:set_status_code(status == 201 and 201 or 200)
+            answer.already_done = true
+        end
+        return answer
+    end
+end
+
+server:post("/coins/award", coinsMovement("award"))
+server:post("/coins/revoke", coinsMovement("revoke"))
+
+server:get("/coins/given", function(req, res)
+    local keyRow, program, denied = coinsCaller(req, res)
+    if not keyRow then
+        return denied
+    end
+    local input = coinsInput(req)
+    local club = input.club ~= "" and input.club or nil
+    local clubId = input.club_id ~= "" and input.club_id or nil
+    if (club == nil) == (clubId == nil) then
+        return coinsError(res, 422, "invalid_request", "Send exactly one of club (the club's name) or club_id")
+    end
+    local data, err = integration.given(program.slug, club, clubId)
+    if not data then
+        return coinsError(res, err.status, err.code, err.message, err)
+    end
+    local found = platformClub(data)
+    return {
+        club = {id = found.airtable_record_id, name = found.name},
+        awarded = data.awarded,
+        revoked = data.revoked,
+        given = data.given,
+    }
+end)
+
+server:get("/coins/history", function(req, res)
+    local keyRow, program, denied = coinsCaller(req, res)
+    if not keyRow then
+        return denied
+    end
+    local input = coinsInput(req)
+    local rows = coins.listEntries(program.id, {club = input.club or input.club_id, before = input.cursor}, COINS_HISTORY_PAGE_SIZE)
+    if not rows then
+        return coinsError(res, 500, "history_unavailable", "Couldn't load the history")
+    end
+    local entries = {}
+    for _, row in ipairs(rows) do
+        table.insert(entries, coins.publicEntry(row))
+    end
+    local nextCursor = nil
+    if #rows == COINS_HISTORY_PAGE_SIZE then
+        nextCursor = rows[#rows].id
+    end
+    return {entries = entries, next_cursor = nextCursor}
+end)
+
+local function syncCoinEntries()
+    if coinsSyncing or not integration.configured() then
+        return
+    end
+    coinsSyncing = true
+    local ok, err = pcall(function()
+        for _, program in ipairs(coins.programsToSync() or {}) do
+            local after = tonumber(program.synced_after) or 0
+            for _ = 1, COINS_SYNC_MAX_PAGES do
+                local data = integration.entries(program.slug, string.format("%d", after), COINS_SYNC_PAGE_SIZE)
+                if not data or type(data.entries) ~= "table" then
+                    break
+                end
+                for _, entry in ipairs(data.entries) do
+                    local entryId = tonumber(entry.id)
+                    if entryId and type(entry.external_id) == "string" and entry.external_id ~= "" then
+                        local club = type(entry.club) == "table" and entry.club or {}
+                        local kind = entry.type == "program_revoke" and "revoke" or "award"
+                        local amount = math.abs(tonumber(entry.amount) or 0)
+                        coins.recordEntry({
+                            platform_entry_id = string.format("%d", entryId),
+                            program_id = program.id,
+                            kind = kind,
+                            club_id = club.airtable_record_id,
+                            club_platform_id = club.id,
+                            club_name = club.name,
+                            amount = kind == "revoke" and -amount or amount,
+                            reason = coins.stripProgramPrefix(entry.reason, program.name),
+                            external_id = entry.external_id,
+                            created_at = entry.created_at,
+                        })
+                        if entryId > after then
+                            after = entryId
+                        end
+                    end
+                end
+                coins.setSyncedAfter(program.id, string.format("%d", after))
+                local nextAfter = tonumber(data.next_after)
+                if not nextAfter then
+                    break
+                end
+                if nextAfter > after then
+                    after = nextAfter
+                end
+            end
+        end
+    end)
+    coinsSyncing = false
+    if not ok then
+        print({ error = "coins_sync_failed", message = tostring(err) })
+    end
+end
+
+local PROGRAM_ERRORS = {
+    slug_taken = "Another program already uses that slug",
+    key_exists = "This program already has a key. Rotate it instead.",
+}
+
+local function adminProgram(res, id)
+    local program = coins.getProgram(id)
+    if not program then
+        return nil, failure(res, 404, "Program not found")
+    end
+    return program
+end
+
+local function programDetail(program)
+    return program.name .. " (" .. program.slug .. ")"
+end
+
+rawGet(server, "/admin/api/coins/status", adminOnly(function()
+    local status = integration.status
+    return {
+        configured = integration.configured(),
+        token_expires_at = status.token_expires_at,
+        last_success_at = status.last_success_at,
+        last_error = status.last_error,
+        last_error_at = status.last_error_at,
+    }
+end, {can = "manage_programs"}))
+
+rawPost(server, "/admin/api/coins/test", adminOnly(function(_, res, ctx)
+    local data, err = integration.entries("connection-test", "0", 1)
+    auditAs(ctx, "coins.test", nil, data and "connected" or err.message)
+    if not data then
+        return failure(res, err.status == 503 and 503 or 502, err.message)
+    end
+    return {success = true, token_expires_at = integration.status.token_expires_at}
+end, {mutating = true, can = "manage_programs"}))
+
+rawGet(server, "/admin/api/programs", adminOnly(function(_, res)
+    local programs = coins.listPrograms()
+    if not programs then
+        return failure(res, 500, "Couldn't load programs")
+    end
+    return {programs = programs}
+end, {can = "manage_programs"}))
+
+rawGet(server, "/admin/api/programs/get", adminOnly(function(req, res)
+    local program, missing = adminProgram(res, url.strip_quotes(url.parse_query(req:uri()).id))
+    if not program then
+        return missing
+    end
+    return {program = program}
+end, {can = "manage_programs"}))
+
+rawPost(server, "/admin/api/programs/create", adminOnly(function(req, res, ctx)
+    local body = jsonBody(req)
+    local fields, invalid = coins.programFields(body, true)
+    if not fields then
+        return failure(res, 400, invalid)
+    end
+    if validOwner(fields.manager_id) == nil then
+        return failure(res, 400, "Pick the manager from the People list")
+    end
+    local created, err = coins.createProgram(fields, ctx.real.id)
+    if not created then
+        return failure(res, err == "slug_taken" and 409 or 500, PROGRAM_ERRORS[err] or "Couldn't create the program")
+    end
+    auditAs(ctx, "program.create", nil, programDetail(created) .. ", approved by " .. fields.poc)
+    return {id = created.id, slug = created.slug, name = created.name}
+end, {mutating = true, can = "manage_programs"}))
+
+rawPost(server, "/admin/api/programs/update", adminOnly(function(req, res, ctx)
+    local body = jsonBody(req)
+    local program, missing = adminProgram(res, body.id)
+    if not program then
+        return missing
+    end
+    local fields, invalid = coins.programFields(body, false)
+    if not fields then
+        return failure(res, 400, invalid)
+    end
+    if validOwner(fields.manager_id) == nil then
+        return failure(res, 400, "Pick the manager from the People list")
+    end
+    local updated = coins.updateProgram(program.id, fields)
+    if not updated then
+        return failure(res, 500, "Couldn't save the program")
+    end
+    if not sameId(program.manager_admin_id, updated.manager_admin_id) then
+        auth.setProgramKeyOwner(program.id, fields.manager_id)
+    end
+    auditAs(ctx, "program.update", nil, programDetail(updated))
+    return {id = updated.id}
+end, {mutating = true, can = "manage_programs"}))
+
+rawPost(server, "/admin/api/programs/archive", adminOnly(function(req, res, ctx)
+    local program, missing = adminProgram(res, jsonBody(req).id)
+    if not program then
+        return missing
+    end
+    local archived = coins.archiveProgram(program.id)
+    if not archived then
+        return failure(res, 409, "This program is already archived")
+    end
+    auth.deleteProgramKey(program.id)
+    auditAs(ctx, "program.archive", nil, programDetail(archived) .. ", key deleted")
+    return {success = true}
+end, {mutating = true, can = "manage_programs"}))
+
+rawPost(server, "/admin/api/programs/key", adminOnly(function(req, res, ctx)
+    local program, missing = adminProgram(res, jsonBody(req).id)
+    if not program then
+        return missing
+    end
+    if program.archived_at then
+        return failure(res, 409, "Archived programs can't have a key")
+    end
+    local created, err = auth.createProgramKey(program.name .. " (coins)", program.id, program.manager_admin_id, ctx.real.id)
+    if not created then
+        return failure(res, err == "key_exists" and 409 or 500, PROGRAM_ERRORS[err] or "Couldn't create the key")
+    end
+    auditAs(ctx, "key.create", created, "coins key for " .. programDetail(program))
+    return {id = created.id, name = created.name, perms = created.perms, key = created.key}
+end, {mutating = true, can = "manage_programs"}))
+
+rawPost(server, "/admin/api/programs/key/rotate", adminOnly(function(req, res, ctx)
+    local program, missing = adminProgram(res, jsonBody(req).id)
+    if not program then
+        return missing
+    end
+    local existing = auth.programKey(program.id)
+    if not existing then
+        return failure(res, 404, "This program has no key yet")
+    end
+    local rotated = auth.rotateKeyById(existing.id)
+    if not rotated then
+        return failure(res, 500, "Couldn't rotate the key")
+    end
+    auditAs(ctx, "key.rotate", rotated, "coins key for " .. programDetail(program))
+    return {id = rotated.id, name = rotated.name, perms = rotated.perms, key = rotated.key}
+end, {mutating = true, can = "manage_programs"}))
+
+rawGet(server, "/admin/api/programs/entries", adminOnly(function(req, res)
+    local params = url.parse_query(req:uri())
+    local program, missing = adminProgram(res, url.strip_quotes(params.id))
+    if not program then
+        return missing
+    end
+    local rows = coins.listEntries(program.id, {
+        status = url.strip_quotes(params.status),
+        club = url.strip_quotes(params.club),
+        from = url.strip_quotes(params.from),
+        to = url.strip_quotes(params.to),
+        before = url.strip_quotes(params.before),
+    }, ADMIN_ENTRIES_PAGE_SIZE)
+    if not rows then
+        return failure(res, 500, "Couldn't load entries")
+    end
+    local nextBefore = nil
+    if #rows == ADMIN_ENTRIES_PAGE_SIZE then
+        nextBefore = rows[#rows].id
+    end
+    return {program = program, entries = rows, next_before = nextBefore}
+end, {can = "manage_programs"}))
+
+rawPost(server, "/admin/api/programs/paid", adminOnly(function(req, res, ctx)
+    local body = jsonBody(req)
+    local program, missing = adminProgram(res, body.id)
+    if not program then
+        return missing
+    end
+    local note = type(body.note) == "string" and body.note:gsub("^%s+", ""):gsub("%s+$", "") or ""
+    if #note > MAX_PAID_NOTE_LENGTH then
+        return failure(res, 400, "The note can be at most " .. MAX_PAID_NOTE_LENGTH .. " characters")
+    end
+    local entryIds = type(body.entry_ids) == "table" and body.entry_ids or {}
+    local result = coins.markPaid(program.id, entryIds, body.all_owed == true, ctx.email, note)
+    if not result then
+        return failure(res, 500, "Couldn't mark those as paid")
+    end
+    if result.count > 0 then
+        auditAs(ctx, "coins.paid", nil, programDetail(program) .. ": " .. result.count .. " rows, " ..
+            result.coins .. " coins" .. (note ~= "" and (", " .. note) or ""))
+    end
+    return result
+end, {mutating = true, can = "manage_programs"}))
+
+rawPost(server, "/admin/api/programs/owed", adminOnly(function(req, res, ctx)
+    local body = jsonBody(req)
+    local program, missing = adminProgram(res, body.id)
+    if not program then
+        return missing
+    end
+    local entryIds = type(body.entry_ids) == "table" and body.entry_ids or {}
+    local result = coins.markOwed(program.id, entryIds)
+    if not result then
+        return failure(res, 500, "Couldn't mark those as owed")
+    end
+    if result.count > 0 then
+        auditAs(ctx, "coins.unpaid", nil, programDetail(program) .. ": " .. result.count .. " rows, " .. result.coins .. " coins")
+    end
+    return result
+end, {mutating = true, can = "manage_programs"}))
+
+rawGet(server, "/admin/api/programs/export", adminOnly(function(req, res)
+    local params = url.parse_query(req:uri())
+    local program, missing = adminProgram(res, url.strip_quotes(params.id))
+    if not program then
+        return missing
+    end
+    local csv = coins.entriesCsv(program.id, {
+        status = url.strip_quotes(params.status),
+        club = url.strip_quotes(params.club),
+        from = url.strip_quotes(params.from),
+        to = url.strip_quotes(params.to),
+    })
+    if not csv then
+        return failure(res, 500, "Couldn't export entries")
+    end
+    res:set_header("Content-Type", "text/csv; charset=utf-8")
+    res:set_header("Content-Disposition", 'attachment; filename="' .. program.slug .. '-coins.csv"')
+    return csv
+end, {can = "manage_programs"}))
+
 db.migrate()
 pruneExpiredData()
 local intervalOk, intervalErr = pcall(function()
@@ -1985,6 +2451,12 @@ local warmupOk, warmupErr = pcall(function()
 end)
 if not warmupOk then
     print({ error = "clubs_snapshot_warmup_failed", message = tostring(warmupErr) })
+end
+local coinsSyncOk, coinsSyncErr = pcall(function()
+    astraTasks.spawn_interval(syncCoinEntries, COINS_SYNC_INTERVAL_MS)
+end)
+if not coinsSyncOk then
+    print({ error = "coins_sync_interval_failed", message = tostring(coinsSyncErr) })
 end
 local logFlushOk, logFlushErr = pcall(function()
     astraTasks.spawn_interval(requestlog.flush, REQUEST_LOG_FLUSH_INTERVAL_MS)
