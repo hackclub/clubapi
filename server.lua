@@ -1616,7 +1616,6 @@ if DEV_LOGIN then
         if not session then
             return redirect(res, "/admin?error=auth_failed")
         end
-        admin.audit(email, "login", nil, "dev login")
         res:set_header("Set-Cookie", admin.cookieHeader(admin.SESSION_COOKIE, session, admin.SESSION_TTL_SECONDS))
         return redirect(res, "/admin")
     end)
@@ -1673,7 +1672,6 @@ rawGet(server, "/admin/callback", function(req, res)
     if not session then
         return redirect(res, "/admin?error=auth_failed")
     end
-    admin.audit(email, "login")
     res:set_header("Set-Cookie", admin.cookieHeader(admin.SESSION_COOKIE, session, admin.SESSION_TTL_SECONDS))
     return redirect(res, "/admin")
 end)

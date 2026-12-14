@@ -710,7 +710,7 @@ function admin.auditLog()
     local ok, rows = pcall(function()
         return conn:query_all(
             "SELECT id, actor_email, action, key_id, key_name, detail, created_at " ..
-            "FROM admin_audit ORDER BY id DESC LIMIT 200",
+            "FROM admin_audit WHERE action <> 'login' ORDER BY id DESC LIMIT 200",
             {}
         )
     end)

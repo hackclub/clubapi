@@ -32,6 +32,7 @@ The admin panel lives at `/admin`. Sign-in uses [Hack Club Auth](https://auth.ha
 - Admins and keyholders only ever see the first few characters of an existing key. A keyholder's keys are created and assigned to them by the superadmin.
 - The superadmin can "view as" anyone to see the panel with that person's role. Viewing as themselves shows the admin view.
 - **Emails:** each person can have several emails, and signing in with any of them is the same account.
+- **Audit log:** every change made in the panel, except sign-ins.
 - The roles and what each may do live in one table, `CAPABILITIES` in [utils/admin.lua](utils/admin.lua). Routes check it with `admin.can()` and the dashboard renders from the same table.
 
 `admin` keys can only be created from the panel; `POST /key/create` only creates `read` and `write` keys.
