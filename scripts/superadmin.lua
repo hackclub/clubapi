@@ -31,5 +31,5 @@ if not ok then
 end
 
 print("Superadmin ready. Emails linked: " .. table.concat(emails, ", "))
-print("If a superadmin already existed, its name was kept and these emails were added to it.")
+print("If a superadmin already existed, these emails were added to the first one and its name was kept.")
 os.exit(0)
