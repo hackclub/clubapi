@@ -205,7 +205,7 @@
   </head>
   <body>
     <header>
-      <h1><a href="/admin"><span>Clubs API</span> Admin</a></h1>
+      <h1><a href="/dashboard"><span>Clubs API</span> Admin</a></h1>
       <div class="who">
         <span id="who"></span>
         <span id="who-role"></span>
@@ -519,7 +519,7 @@
         }
         const response = await fetch(path, options);
         if (response.status === 401) {
-          location.href = "/admin";
+          location.href = "/dashboard";
           throw new Error("Signed out");
         }
         const data = await response.json().catch(() => ({}));
@@ -668,7 +668,7 @@
       function viewRequests(key) {
         renderKeyFilter();
         document.getElementById("filter-key").value = String(key.id);
-        switchTab("requests");
+        showTab("requests");
         reloadRequests();
       }
 
@@ -819,8 +819,7 @@
       async function impersonate(adminRow) {
         const done = await act(() => api("/admin/api/impersonate", { id: adminRow.id }));
         if (done) {
-          location.hash = "#overview";
-          location.reload();
+          location.href = "/dashboard";
         }
       }
 
@@ -1026,6 +1025,7 @@
       }
 
       async function openProgram(id) {
+        navigate(TAB_PATHS.programs + "/" + id);
         state.selected.clear();
         state.program = { id };
         document.getElementById("entries-status").value = "owed";
@@ -1107,11 +1107,41 @@
         return button && !button.hidden ? name : "overview";
       }
 
+      const TAB_PATHS = { overview: "/dashboard", keys: "/dashboard/keys", programs: "/dashboard/programs", requests: "/dashboard/requests", admins: "/dashboard/people", audit: "/dashboard/audit" };
+
+      function navigate(path) {
+        if (location.pathname !== path) history.pushState(null, "", path);
+      }
+
+      function currentRoute() {
+        const legacy = location.hash.slice(1);
+        if (TAB_PATHS[legacy]) return { tab: availableTab(legacy), program: null };
+        const parts = location.pathname.split("/").filter(Boolean).slice(1);
+        const tab = Object.keys(TAB_PATHS).find((name) => TAB_PATHS[name] === "/" + ["dashboard", ...parts.slice(0, 1)].join("/")) || "overview";
+        const program = tab === "programs" && /^\d+$/.test(parts[1] || "") ? parts[1] : null;
+        return { tab: availableTab(tab), program };
+      }
+
       function switchTab(name) {
         document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
         document.querySelectorAll("main section").forEach((s) => s.classList.toggle("active", s.id === "tab-" + name));
-        history.replaceState(null, "", "#" + name);
       }
+
+      function showTab(name) {
+        switchTab(name);
+        navigate(TAB_PATHS[name]);
+      }
+
+      async function openRoute(loaded) {
+        const route = currentRoute();
+        const path = route.program ? TAB_PATHS.programs + "/" + route.program : TAB_PATHS[route.tab];
+        if (location.pathname !== path || location.hash) history.replaceState(null, "", path + location.search);
+        switchTab(route.tab);
+        if (route.program) await openProgram(route.program);
+        else if (route.tab !== loaded) await loaders[route.tab]();
+      }
+
+      window.addEventListener("popstate", () => openRoute().catch((e) => toast(e.message, true)));
 
       function applyRole() {
         const me = state.me;
@@ -1141,7 +1171,7 @@
 
       document.querySelectorAll("nav button").forEach((button) => {
         button.addEventListener("click", () => {
-          switchTab(button.dataset.tab);
+          showTab(button.dataset.tab);
           loaders[button.dataset.tab]().catch((e) => toast(e.message, true));
         });
       });
@@ -1214,7 +1244,10 @@
         if (done) await reloadProgram();
       });
       document.getElementById("program-archive").addEventListener("click", archiveProgram);
-      document.getElementById("program-back").addEventListener("click", () => loadPrograms().catch((e) => toast(e.message, true)));
+      document.getElementById("program-back").addEventListener("click", () => {
+        navigate(TAB_PATHS.programs);
+        loadPrograms().catch((e) => toast(e.message, true));
+      });
       document.getElementById("entries-apply").addEventListener("click", reloadProgram);
       document.getElementById("entries-status").addEventListener("change", reloadProgram);
       document.getElementById("entries-club").addEventListener("keydown", (e) => { if (e.key === "Enter") reloadProgram(); });
@@ -1228,7 +1261,7 @@
         await loadCoinsStatus().catch((e) => toast(e.message, true));
       });
       document.getElementById("coins-banner-open").addEventListener("click", async () => {
-        switchTab("overview");
+        showTab("overview");
         await loaders.overview().catch((e) => toast(e.message, true));
         document.getElementById("coins-card").scrollIntoView({ behavior: "smooth" });
       });
@@ -1236,8 +1269,7 @@
       document.getElementById("impersonation-stop").addEventListener("click", async () => {
         const done = await act(() => api("/admin/api/impersonate/stop", {}));
         if (done) {
-          location.hash = "#admins";
-          location.reload();
+          location.href = "/dashboard/people";
         }
       });
 
@@ -1262,7 +1294,7 @@
 
       document.getElementById("logout").addEventListener("click", async () => {
         try { await api("/admin/logout", {}); } catch {}
-        location.href = "/admin?error=signed_out";
+        location.href = "/dashboard?error=signed_out";
       });
 
       (async () => {
@@ -1272,9 +1304,7 @@
           applyRole();
           if (can("manage_programs")) loadCoinsStatus().catch(() => {});
           await loadKeys();
-          const tab = availableTab((location.hash || "#overview").slice(1));
-          switchTab(tab);
-          if (tab !== "keys") await loaders[tab]();
+          await openRoute("keys");
         } catch (e) {
           toast(e.message, true);
         }

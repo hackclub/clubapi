@@ -19,7 +19,7 @@ astra run server.lua
 
 ## Admin panel
 
-The admin panel lives at `/admin`. Sign-in uses [Hack Club Auth](https://auth.hackclub.com), and only people the superadmin has added can get in. Everyone has one of three roles:
+The admin panel lives at `/dashboard`, with a page per tab (`/dashboard/keys`, `/dashboard/programs`, `/dashboard/people` and so on); `/admin` redirects there. Sign-in uses [Hack Club Auth](https://auth.hackclub.com), and only people a superadmin has added can get in. Everyone has one of three roles:
 
 | | superadmin | admin | keyholder |
 | --- | --- | --- | --- |
@@ -63,7 +63,7 @@ On Orchard, run it inside the app's pod. Running it again adds the given emails 
 
 ### Testing locally
 
-The `/admin` routes only use Postgres, so the panel can be tried without Airtable or Hack Club Auth:
+The panel only uses Postgres, so the panel can be tried without Airtable or Hack Club Auth:
 
 ```bash
 # .env: DATABASE_URL pointing at a local database, PUBLIC_URL=http://localhost:3000, ADMIN_DEV_LOGIN=1

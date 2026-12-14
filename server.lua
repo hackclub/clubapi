@@ -1563,11 +1563,27 @@ if DEV_LOGIN then
     end)
 end
 
-rawGet(server, "/admin", function(req, res)
+local function dashboardPage(req, res)
     if admin.session(req) then
         return html(res, adminPages.dashboard)
     end
     return html(res, adminPages.login)
+end
+
+for _, path in ipairs({
+    "/dashboard",
+    "/dashboard/keys",
+    "/dashboard/programs",
+    "/dashboard/programs/{id}",
+    "/dashboard/requests",
+    "/dashboard/people",
+    "/dashboard/audit",
+}) do
+    rawGet(server, path, dashboardPage)
+end
+
+rawGet(server, "/admin", function(_, res)
+    return redirect(res, "/dashboard")
 end)
 
 -- Local testing only: signs in as any existing person without Hack Club Auth. The route isn't even
@@ -1610,24 +1626,24 @@ if DEV_LOGIN then
 
         local email = admin.normalizeEmail(requested)
         if not email or not admin.findByEmail(email) then
-            return redirect(res, "/admin?error=not_allowed")
+            return redirect(res, "/dashboard?error=not_allowed")
         end
         local session = admin.createSession(email)
         if not session then
-            return redirect(res, "/admin?error=auth_failed")
+            return redirect(res, "/dashboard?error=auth_failed")
         end
         res:set_header("Set-Cookie", admin.cookieHeader(admin.SESSION_COOKIE, session, admin.SESSION_TTL_SECONDS))
-        return redirect(res, "/admin")
+        return redirect(res, "/dashboard")
     end)
 end
 
 rawGet(server, "/admin/login", function(req, res)
     if not admin.isConfigured() then
-        return redirect(res, "/admin?error=not_configured")
+        return redirect(res, "/dashboard?error=not_configured")
     end
     local stateToken = admin.randomToken()
     if not stateToken then
-        return redirect(res, "/admin?error=auth_failed")
+        return redirect(res, "/dashboard?error=auth_failed")
     end
     res:set_header("Set-Cookie", admin.cookieHeader(admin.STATE_COOKIE, stateToken, admin.STATE_TTL_SECONDS))
     return redirect(res, admin.authorizeUrl(stateToken))
@@ -1636,19 +1652,19 @@ end)
 rawGet(server, "/admin/callback", function(req, res)
     local params = url.parse_query(req:uri())
     if params.error then
-        return redirect(res, "/admin?error=auth_failed")
+        return redirect(res, "/dashboard?error=auth_failed")
     end
     local code = url.strip_quotes(params.code)
     local returnedState = url.strip_quotes(params.state)
     local expectedState = admin.readCookie(req, admin.STATE_COOKIE)
     if not code or not returnedState or not expectedState or returnedState ~= expectedState then
-        return redirect(res, "/admin?error=state_mismatch")
+        return redirect(res, "/dashboard?error=state_mismatch")
     end
 
     local accessToken, idTokenOrErr = admin.exchangeCode(code)
     if not accessToken then
         print({ error = "admin_login_failed", reason = idTokenOrErr })
-        return redirect(res, "/admin?error=auth_failed")
+        return redirect(res, "/dashboard?error=auth_failed")
     end
     local user, claimsErr = admin.claimsFromIdToken(idTokenOrErr)
     if not user then
@@ -1656,24 +1672,24 @@ rawGet(server, "/admin/callback", function(req, res)
         user, userErr = admin.fetchUser(accessToken)
         if not user then
             print({ error = "admin_login_failed", reason = userErr, id_token = claimsErr })
-            return redirect(res, "/admin?error=auth_failed")
+            return redirect(res, "/dashboard?error=auth_failed")
         end
     end
     if user.email_verified == false then
-        return redirect(res, "/admin?error=unverified")
+        return redirect(res, "/dashboard?error=unverified")
     end
     local email = admin.normalizeEmail(user.email)
     if not email or not admin.findByEmail(email) then
         print({ error = "admin_login_rejected", reason = "email_not_an_admin" })
-        return redirect(res, "/admin?error=not_allowed")
+        return redirect(res, "/dashboard?error=not_allowed")
     end
 
     local session = admin.createSession(email)
     if not session then
-        return redirect(res, "/admin?error=auth_failed")
+        return redirect(res, "/dashboard?error=auth_failed")
     end
     res:set_header("Set-Cookie", admin.cookieHeader(admin.SESSION_COOKIE, session, admin.SESSION_TTL_SECONDS))
-    return redirect(res, "/admin")
+    return redirect(res, "/dashboard")
 end)
 
 rawPost(server, "/admin/logout", adminOnly(function(req, res, ctx)

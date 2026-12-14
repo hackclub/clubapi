@@ -10,7 +10,7 @@ local HCA_AUTHORIZE_URL = "https://auth.hackclub.com/oauth/authorize"
 local HCA_TOKEN_URL = "https://auth.hackclub.com/oauth/token"
 local HCA_USERINFO_URL = "https://auth.hackclub.com/oauth/userinfo"
 
-admin.SESSION_COOKIE = "clubapi_admin_session"
+admin.SESSION_COOKIE = "clubapi_session"
 admin.STATE_COOKIE = "clubapi_admin_state"
 admin.SESSION_TTL_SECONDS = 12 * 60 * 60
 admin.STATE_TTL_SECONDS = 10 * 60
@@ -435,7 +435,7 @@ end
 function admin.cookieHeader(name, value, maxAge)
     local parts = {
         name .. "=" .. value,
-        "Path=/admin",
+        name == admin.SESSION_COOKIE and "Path=/" or "Path=/admin",
         "Max-Age=" .. tostring(maxAge),
         "HttpOnly",
         "SameSite=Lax",
