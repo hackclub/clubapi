@@ -398,8 +398,21 @@ end
 -----------------
 
 
-server:static_file("/", "docs.html")
-server:static_file("/openapi.yaml", "openapi.yaml")
+local docsPages = {
+    page = fs.read_file("docs.html"),
+    spec = fs.read_file("openapi.yaml"),
+}
+
+local function docsFile(body, contentType)
+    return function(_, res)
+        res:set_header("Content-Type", contentType)
+        res:set_header("Cache-Control", "no-cache")
+        return body
+    end
+end
+
+rawGet(server, "/", docsFile(docsPages.page, "text/html; charset=utf-8"))
+rawGet(server, "/openapi.yaml", docsFile(docsPages.spec, "text/yaml; charset=utf-8"))
 
 
 -- CLUB MANAGEMENT
