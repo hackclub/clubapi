@@ -49,7 +49,7 @@ components:
           example: "Example Hack Club"
         club_id:
           type: string
-          description: The club's Airtable record ID or platform UUID, for when two clubs share a name
+          description: The club's Airtable record ID or platform UUID. Send this or club, not both.
         amount:
           type: integer
           minimum: 1
@@ -58,12 +58,12 @@ components:
         reason:
           type: string
           maxLength: 500
-          description: Shown to the club's leaders
+          description: Free text, 1 to 500 characters
           example: "Shop prize"
         external_id:
           type: string
           maxLength: 120
-          description: Your own ID for this award or revoke (an order ID, say). Sending it again never moves coins twice.
+          description: Your unique ID for this award or revoke, 1 to 120 characters. Sending it again never moves coins twice.
           example: "order_8812"
         dry_run:
           type: boolean
@@ -110,7 +110,7 @@ components:
           enum: [invalid_request, not_a_coins_key, program_inactive, club_not_found, club_ambiguous, club_dormant, idempotency_conflict, exceeds_given, coins_spent, platform_unreachable, coins_unavailable, rate_limited]
         candidates:
           type: array
-          description: With club_ambiguous, the clubs sharing that name; resend with club_id
+          description: With club_ambiguous, the clubs sharing that name
           items:
             type: object
             properties:
@@ -152,8 +152,8 @@ paths:
     get:
       summary: Get total number of clubs
       description: |
-        Returns the number of clubs that aren't dormant, the same count as the Clubs platform's club directory.
-        Refreshed from Airtable in the background about once a minute.
+        Returns the number of clubs that aren't dormant.
+        Refreshed from Airtable about once a minute.
       security: []
       responses:
         '200':
@@ -170,11 +170,11 @@ paths:
     get:
       summary: Get all clubs for map display
       description: |
-        Returns the same pins as the Clubs platform's public map (clubs.hackclub.com/explore/map), with the same positions.
-        A pin is never the club's real venue unless its leader chose that: by default it sits a random 0.5-3 km away.
-        Dormant clubs, clubs a leader took off the map and clubs HQ has hidden are left out, as on the platform.
-        The profile link and website only appear for clubs whose leader made the profile public.
-        Fully public, no authentication supported or required. Refreshed about once a minute.
+        Returns the pins on the Clubs platform's public map (clubs.hackclub.com/explore/map), with the same positions.
+        A pin is offset a random 0.5-3 km from the club's venue unless the club shows its exact location.
+        Dormant clubs and clubs hidden from the map are left out.
+        `profile_url` and `club_website` are only set for clubs with a public profile.
+        No authentication. Refreshed about once a minute.
       security: []
       responses:
         '200':
@@ -204,7 +204,7 @@ paths:
                           type: string
                         place:
                           type: string
-                          description: Where the club is, as the platform shows it (the country unless the club opted in to its town)
+                          description: The club's country, or its town if the club shows it
                         country:
                           type: string
                         ship_count:
@@ -245,7 +245,7 @@ paths:
   /clubs/level:
     get:
       summary: Retired - club levels
-      description: Club levels were retired; the Clubs platform has no levels. Always responds 410.
+      description: Retired. Always responds 410.
       security: []
       responses:
         '410':
@@ -257,8 +257,8 @@ paths:
       description: |
         Returns information about a club.
         Authentication is optional.
-        - No key sent: what the Clubs platform shows signed-out. Clubs on its public map return their name, status, place, country and ship count; clubs with a public profile also return the profile link, website and member count (unless the club hides it). Anything else returns `{club_name: null}`.
-        - Valid key sent: returns the full Airtable club record, with `member_count` counted the way the platform counts members (active members plus leaders).
+        - No key sent: public fields only. Clubs on the public map return their name, status, place, country and ship count; clubs with a public profile also return the profile link, website and member count (unless the club hides it). Anything else returns `{club_name: null}`.
+        - Valid key sent: returns the full Airtable club record, with `member_count` as active members plus leaders.
         - Invalid key sent: 401.
       parameters:
         - in: query
@@ -353,7 +353,7 @@ paths:
       summary: Get leader from email
       description: |
         Returns the club a person leads, looked up by email. Requires Read permissions.
-        Leaders are counted the way the Clubs platform counts them: a Leaders record linked to a club, or an active member whose member type is co-leader. `role` says which.
+        A leader is a Leaders record linked to a club, or an active member whose member type is co-leader. `role` says which.
       parameters:
         - in: query
           name: email
@@ -445,7 +445,7 @@ paths:
       summary: Get leader from Slack ID
       description: |
         Returns the club a person leads, looked up by Slack ID. Requires Read permissions.
-        Leaders are counted the way the Clubs platform counts them: a Leaders record linked to a club, or an active member whose member type is co-leader. `role` says which.
+        A leader is a Leaders record linked to a club, or an active member whose member type is co-leader. `role` says which.
       parameters:
         - in: query
           name: slackid
@@ -495,7 +495,7 @@ paths:
   /leader/name:
     get:
       summary: Get leader's name by email
-      description: Returns the name of a leader or co-leader by email (leaders counted as in GET /leader). Requires Read permissions.
+      description: Returns the name of a leader or co-leader by email (leaders as defined in GET /leader). Requires Read permissions.
       security:
         - ApiKeyAuth: []
       parameters:
@@ -617,11 +617,11 @@ paths:
     get:
       summary: Get club ships
       description: |
-        Returns a club's ships the way the Clubs platform counts them. Each item has a `source`:
+        Returns a club's ships. Each item has a `source`:
         - `platform`: approved ships made on the platform (Club Workshops base, Projects table, Status Approved or Submitted).
         - `external`: ships to other YSWS programs that the platform's external-ships job linked to this club (Club Stats base, Unified DB table).
         Authentication is optional.
-        - No key sent: the ships the club's public profile on the platform shows (Title, Description, Playable URL, Workshop, Approved At), with no code links. Clubs without a public profile return an empty list.
+        - No key sent: platform ships with Title, Description, Playable URL, Workshop and Approved At, and no code links, for clubs with a public profile. Other clubs return an empty list.
         - Valid key sent: the full Airtable record of every platform and external ship.
         - Invalid key sent: 401.
       parameters:
@@ -712,7 +712,7 @@ paths:
   /member:
     get:
       summary: Get member's club and email by name
-      description: Returns the club and email associated with a member by name. Only active members count (pending join requests and removed members are not found, as on the Clubs platform). Requires Read permissions.
+      description: Returns the club and email associated with a member by name. Only active members match; pending join requests and removed members don't. Requires Read permissions.
       security:
         - ApiKeyAuth: []
       parameters:
@@ -880,7 +880,7 @@ paths:
   /member/email:
     get:
       summary: Get member's club by email
-      description: Returns the club name associated with a member by email. Only active members count (pending join requests and removed members are not found, as on the Clubs platform). Requires Read permissions.
+      description: Returns the club name associated with a member by email. Only active members match; pending join requests and removed members don't. Requires Read permissions.
       security:
         - ApiKeyAuth: []
       parameters:
@@ -936,7 +936,7 @@ paths:
   /member/name:
     get:
       summary: Get member's name by email
-      description: Returns the name associated with a member by email. Only active members count (pending join requests and removed members are not found, as on the Clubs platform). Requires Read permissions.
+      description: Returns the name associated with a member by email. Only active members match; pending join requests and removed members don't. Requires Read permissions.
       security:
         - ApiKeyAuth: []
       parameters:
@@ -991,7 +991,7 @@ paths:
   /member/slack:
     get:
       summary: Get member's club by Slack ID
-      description: Returns the club name associated with a member by Slack ID. Only active members count (pending join requests and removed members are not found, as on the Clubs platform). Requires Read permissions.
+      description: Returns the club name associated with a member by Slack ID. Only active members match; pending join requests and removed members don't. Requires Read permissions.
       security:
         - ApiKeyAuth: []
       parameters:
@@ -1048,11 +1048,11 @@ paths:
       summary: Get person's clubs
       description: |
         Combines `/leader`, `/leader/slack`, `/member/email`, `/member/slack`, `/member/name` and `/club` into one request.
-        Pass a Slack ID and/or one or more emails. Leader and member results are reported separately for each identifier so mismatches stay visible,
+        Pass a Slack ID and/or one or more emails. Leader and member results are reported separately for each identifier,
         and every matched club's full record is included under `clubs`, keyed by club name (same shape as `/club`).
         Matching ignores case. Requires Read permissions.
-        Leaders and members are counted the way the Clubs platform counts them: a leader is a Leaders record linked to a club or an active co-leader member (`role` says which), and pending join requests and removed members are not members.
-        Each club's `member_count` is active members plus leaders, as on the platform.
+        A leader is a Leaders record linked to a club or an active co-leader member (`role` says which). Pending join requests and removed members are not members.
+        Each club's `member_count` is active members plus leaders.
       security:
         - ApiKeyAuth: []
       parameters:
@@ -1158,7 +1158,7 @@ paths:
   /members:
     get:
       summary: Get club members
-      description: Returns the names of the club's active members (pending join requests and removed members are left out, as on the Clubs platform). Requires Read permissions.
+      description: Returns the names of the club's active members (pending join requests and removed members are left out). Requires Read permissions.
       security:
         - ApiKeyAuth: []
       parameters:
@@ -1207,14 +1207,14 @@ paths:
   /level:
     get:
       summary: Retired - club level
-      description: Club levels were retired; the Clubs platform has no levels. Always responds 410.
+      description: Retired. Always responds 410.
       security: []
       responses:
         '410':
           description: Club levels were retired
     post:
       summary: Retired - change club level
-      description: Club levels were retired; the Clubs platform has no levels. Responds 410 to a Write key, 401 otherwise.
+      description: Retired. Responds 410 to a Write key, 401 otherwise.
       security:
         - ApiKeyAuth: []
       responses:
@@ -1481,7 +1481,7 @@ paths:
     post:
       summary: Award coins to a club
       description: |
-        Adds coins to a club's balance on the Clubs platform. Needs your program's `coins` key; the key decides the program, and the club's leaders are told by email and Slack.
+        Adds coins to a club's balance on the Clubs platform. Requires a `coins` key; the key determines the program.
         Parameters can be sent as a JSON body or in the query string.
         Sending the same `external_id` again never awards twice: you get `200` with `already_done`. If the platform can't be reached you get `502`; send the same request again.
       security:
@@ -1540,8 +1540,7 @@ paths:
     post:
       summary: Take back coins from a club
       description: |
-        Takes coins back from a club, for example when an order is cancelled. You can only take back what your program has given that club, net of earlier revokes (`exceeds_given` otherwise).
-        If the club has already spent the coins, the revoke is refused with `coins_spent`: contact HQ to sort it out.
+        Takes coins back from a club. You can only take back what your program has given that club, net of earlier revokes (`exceeds_given` otherwise).
         `external_id` works as for awards: sending it again never revokes twice.
       security:
         - ApiKeyAuth: []
