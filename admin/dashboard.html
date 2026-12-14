@@ -882,20 +882,12 @@
         ];
       }
 
-      function daysUntil(value) {
-        const time = new Date(value).getTime();
-        if (isNaN(time)) return null;
-        return Math.floor((time - Date.now()) / 86400000);
-      }
-
       async function loadCoinsStatus() {
         if (!can("manage_programs")) return;
         const status = await api("/admin/api/coins/status");
-        const days = status.token_expires_at ? daysUntil(status.token_expires_at) : null;
         const failing = status.last_error_at && (!status.last_success_at || new Date(status.last_error_at) > new Date(status.last_success_at));
         const lines = [
-          ["Platform token", status.configured ? "Set" : el("span", { class: "warning" }, "Not set: add PLATFORM_API_TOKEN in Orchard")],
-          ["Token expires", status.token_expires_at ? el("span", { class: days !== null && days < 30 ? "warning" : "" }, new Date(status.token_expires_at).toLocaleDateString() + (days !== null ? " (" + days + " days)" : "")) : el("span", { class: "muted" }, "Not known until the first call")],
+          ["Platform secret", status.configured ? "Set" : el("span", { class: "warning" }, "Not set: add PLATFORM_API_TOKEN in Orchard")],
           ["Last successful call", ago(status.last_success_at)],
           ["Last error", status.last_error ? el("span", { class: failing ? "warning" : "muted" }, status.last_error) : el("span", { class: "muted" }, "None since the last restart")],
         ];
@@ -903,7 +895,6 @@
 
         let warning = "";
         if (status.configured && failing) warning = "Coin requests to the Clubs platform are failing: " + status.last_error;
-        else if (days !== null && days < 30) warning = "The Clubs platform token expires in " + days + " days. Mint a new one, put it in Orchard and redeploy.";
         document.getElementById("coins-banner").hidden = !warning;
         document.getElementById("coins-banner-text").textContent = warning;
       }

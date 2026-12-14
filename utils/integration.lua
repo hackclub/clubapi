@@ -9,7 +9,6 @@ integration.status = {
 	last_success_at = nil,
 	last_error = nil,
 	last_error_at = nil,
-	token_expires_at = nil,
 }
 
 local function baseUrl()
@@ -54,26 +53,6 @@ end
 local function noteFailure(message)
 	integration.status.last_error = message
 	integration.status.last_error_at = now()
-end
-
-local function headerValue(res, name)
-	local ok, headers = pcall(function()
-		return res:headers()
-	end)
-	if not ok or type(headers) ~= "table" then
-		return nil
-	end
-	for key, value in pairs(headers) do
-		if type(key) == "string" and key:lower() == name then
-			if type(value) == "table" then
-				value = value[1]
-			end
-			if type(value) == "string" and value ~= "" then
-				return value
-			end
-		end
-	end
-	return nil
 end
 
 local UNAVAILABLE = {
@@ -123,11 +102,6 @@ local function call(method, path, body)
 		return nil, UNREACHABLE
 	end
 
-	local expires = headerValue(res, "x-token-expires-at")
-	if expires then
-		integration.status.token_expires_at = expires
-	end
-
 	local status = res:status_code()
 	local decoded, data = pcall(function()
 		local text = res:body() and res:body():text() or ""
@@ -147,8 +121,8 @@ local function call(method, path, body)
 	end
 
 	local err = data and type(data.error) == "table" and data.error or {}
-	if status == 401 or status == 403 then
-		noteFailure("platform refused the token (" .. status .. " " .. tostring(err.code) .. ")")
+	if status == 401 then
+		noteFailure("platform refused the secret (" .. status .. " " .. tostring(err.code) .. ")")
 		return nil, UNAVAILABLE
 	end
 	if status == 429 then

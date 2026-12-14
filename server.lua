@@ -2060,10 +2060,10 @@ local function coinsMovement(kind)
         end
 
         local club = platformClub(data)
-        if input.dry_run then
+        if input.dry_run and data.duplicate ~= true then
             return {
                 dry_run = true,
-                club = {id = club.airtable_record_id, name = club.name},
+                club = {id = club.airtable_record_id or club.id, name = club.name},
                 amount = kind == "revoke" and -input.amount or input.amount,
                 balance_before = data.balance_before,
                 balance_after = data.balance_after,
@@ -2134,7 +2134,7 @@ server:get("/coins/given", function(req, res)
     end
     local found = platformClub(data)
     return {
-        club = {id = found.airtable_record_id, name = found.name},
+        club = {id = found.airtable_record_id or found.id, name = found.name},
         awarded = data.awarded,
         revoked = data.revoked,
         given = data.given,
@@ -2236,7 +2236,6 @@ rawGet(server, "/admin/api/coins/status", adminOnly(function()
     local status = integration.status
     return {
         configured = integration.configured(),
-        token_expires_at = status.token_expires_at,
         last_success_at = status.last_success_at,
         last_error = status.last_error,
         last_error_at = status.last_error_at,
@@ -2249,7 +2248,7 @@ rawPost(server, "/admin/api/coins/test", adminOnly(function(_, res, ctx)
     if not data then
         return failure(res, err.status == 503 and 503 or 502, err.message)
     end
-    return {success = true, token_expires_at = integration.status.token_expires_at}
+    return {success = true}
 end, {mutating = true, can = "manage_programs"}))
 
 rawGet(server, "/admin/api/programs", adminOnly(function(_, res)

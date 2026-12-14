@@ -83,10 +83,10 @@ Hack Club programs can award club coins to clubs, and take back coins they award
 
 | Variable | Description |
 | --- | --- |
-| `PLATFORM_API_TOKEN` | Integration token from the Clubs platform, with the `coins:read` and `coins:award` scopes (valid up to 1 year). Without it every `/coins/*` call answers `503 coins_unavailable`. |
+| `PLATFORM_API_TOKEN` | The shared secret, same value as the platform's `CLUBAPI_TOKEN`, at least 32 characters. Without it every `/coins/*` call answers `503 coins_unavailable`. |
 | `PLATFORM_API_URL` | Only if the platform isn't at `https://clubs.hackclub.com` |
 
-The **Coins** card on the Overview tab shows whether the token works, when it expires and the last error, and has a **Test connection** button. From 30 days before the token expires, every admin page shows a warning. To rotate it, mint a new token on the platform, set it in Orchard, redeploy, then revoke the old one.
+The **Coins** card on the Overview tab shows whether the secret works and the last error, and has a **Test connection** button. To rotate the secret: set the new value as `CLUBAPI_TOKEN_NEXT` on the platform and redeploy it, switch `PLATFORM_API_TOKEN` to it and redeploy clubapi, then move it to `CLUBAPI_TOKEN`, clear `CLUBAPI_TOKEN_NEXT` and redeploy the platform.
 
 ### Adding a program
 

@@ -67,7 +67,7 @@ components:
           example: "order_8812"
         dry_run:
           type: boolean
-          description: Check the request and see the club's balance before and after, without moving coins
+          description: Check the request and see the club's balance before and after, without moving coins. If this external_id was already sent, you get the earlier entry with already_done instead
     CoinsEntry:
       type: object
       properties:

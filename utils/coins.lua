@@ -235,7 +235,7 @@ local function entryFilter(programId, filter)
     local to = coins.validDate(filter.to) and filter.to or ""
     return "WHERE e.program_id = $1::bigint " ..
         "AND ($2 = '' OR ($2 = 'owed' AND e.paid_at IS NULL) OR ($2 = 'paid' AND e.paid_at IS NOT NULL)) " ..
-        "AND ($3 = '' OR e.club_id = $3 OR lower(e.club_name) = lower($3)) " ..
+        "AND ($3 = '' OR e.club_id = $3 OR e.club_platform_id = $3 OR lower(e.club_name) = lower($3)) " ..
         "AND (NULLIF($4, '') IS NULL OR e.created_at >= $4::date) " ..
         "AND (NULLIF($5, '') IS NULL OR e.created_at < $5::date + 1) ",
         { programId, status, club, from, to }
@@ -431,7 +431,7 @@ function coins.publicEntry(row)
         id = row.id,
         type = row.kind,
         external_id = row.external_id,
-        club = { id = row.club_id, name = row.club_name },
+        club = { id = row.club_id or row.club_platform_id, name = row.club_name },
         amount = tonumber(row.amount),
         reason = row.reason,
         created_at = row.created_at,
