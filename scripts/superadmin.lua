@@ -32,3 +32,4 @@ end
 
 print("Superadmin ready. Emails linked: " .. table.concat(emails, ", "))
 print("If a superadmin already existed, its name was kept and these emails were added to it.")
+os.exit(0)
