@@ -155,7 +155,7 @@ function coins.createProgram(fields, createdById)
     local ok, row = pcall(function()
         return conn:query_one(
             "INSERT INTO coin_programs (slug, name, poc, approved_on, manager_admin_id, created_by_admin_id) " ..
-            "VALUES ($1, $2, $3, NULLIF($4, '')::date, NULLIF($5, '')::bigint, NULLIF($6, '')::bigint) " ..
+            "VALUES ($1, $2, $3, coalesce(NULLIF($4, '')::date, current_date), NULLIF($5, '')::bigint, NULLIF($6, '')::bigint) " ..
             "ON CONFLICT (slug) DO NOTHING RETURNING id, slug, name",
             {
                 fields.slug, fields.name, fields.poc, fields.approved_on, fields.manager_id,
@@ -180,7 +180,7 @@ function coins.updateProgram(id, fields)
     end
     return queryOne(
         "UPDATE coin_programs SET name = $2, poc = $3, " ..
-        "approved_on = NULLIF($4, '')::date, manager_admin_id = NULLIF($5, '')::bigint " ..
+        "approved_on = coalesce(NULLIF($4, '')::date, approved_on), manager_admin_id = NULLIF($5, '')::bigint " ..
         "WHERE id = $1::bigint RETURNING id, slug, name, manager_admin_id",
         { programId, fields.name, fields.poc, fields.approved_on, fields.manager_id }
     )

@@ -903,7 +903,14 @@
         document.getElementById("coins-banner-text").textContent = warning;
       }
 
+      function today() {
+        const d = new Date();
+        return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+      }
+
       async function loadPrograms() {
+        const approved = document.getElementById("program-approved");
+        if (!approved.value) approved.value = today();
         document.getElementById("programs-list-view").hidden = false;
         document.getElementById("program-view").hidden = true;
         document.getElementById("program-manager").replaceChildren(...managerOptions(""));
