@@ -17,9 +17,9 @@ cp example.env .env # then fill out the .env
 astra run server.lua
 ```
 
-## Admin panel
+## Dashboard
 
-The admin panel lives at `/dashboard`, with a page per tab (`/dashboard/keys`, `/dashboard/programs`, `/dashboard/people` and so on); `/admin` redirects there. Sign-in uses [Hack Club Auth](https://auth.hackclub.com), and only people a superadmin has added can get in. Everyone has one of three roles:
+The dashboard lives at `/dashboard`, with a page per tab (`/dashboard/keys`, `/dashboard/programs`, `/dashboard/people` and so on); `/admin` redirects there. Sign-in uses [Hack Club Auth](https://auth.hackclub.com), and only people a superadmin has added can get in. Everyone has one of three roles:
 
 | | superadmin | admin | keyholder |
 | --- | --- | --- | --- |
@@ -31,13 +31,13 @@ The admin panel lives at `/dashboard`, with a page per tab (`/dashboard/keys`, `
 | Adds superadmins | yes | no | no |
 
 - Admins and keyholders only ever see the first few characters of an existing key. A keyholder's keys are created and assigned to them by a superadmin.
-- **Superadmins** can add other superadmins, or promote someone, from the People tab. Nobody can demote or remove a superadmin, or remove their emails, from the panel.
-- A superadmin can "view as" anyone to see the panel with that person's role. Viewing as themselves shows the admin view.
+- **Superadmins** can add other superadmins, or promote someone, from the People tab. Nobody can demote or remove a superadmin, or remove their emails, from the dashboard.
+- A superadmin can "view as" anyone to see the dashboard with that person's role. Viewing as themselves shows the admin view.
 - **Emails:** each person can have several emails, and signing in with any of them is the same account.
-- **Audit log:** every change made in the panel, except sign-ins.
+- **Audit log:** every change made on the dashboard, except sign-ins.
 - The roles and what each may do live in one table, `CAPABILITIES` in [utils/admin.lua](utils/admin.lua). Routes check it with `admin.can()` and the dashboard renders from the same table.
 
-`admin` keys can only be created from the panel; `POST /key/create` only creates `read` and `write` keys.
+`admin` keys can only be created on the dashboard; `POST /key/create` only creates `read` and `write` keys.
 
 Upgrading from the single `is_superadmin` flag happens automatically on startup: the superadmin stays the superadmin and everyone else becomes an admin, so everyone keeps exactly what they could do before. Switch anyone who should only look at their keys to keyholder from the People tab. The old `is_superadmin` column is kept in sync for one release so a rollback still works; a later release drops it.
 
@@ -63,7 +63,7 @@ On Orchard, run it inside the app's pod. Running it again adds the given emails 
 
 ### Testing locally
 
-The panel only uses Postgres, so the panel can be tried without Airtable or Hack Club Auth:
+The dashboard only uses Postgres, so it can be tried without Airtable or Hack Club Auth:
 
 ```bash
 # .env: DATABASE_URL pointing at a local database, PUBLIC_URL=http://localhost:3000, ADMIN_DEV_LOGIN=1

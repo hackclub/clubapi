@@ -1397,7 +1397,7 @@ server:post("/key/create", function(req, res)
         local name = url.strip_quotes(params.name)
         local perms = url.strip_quotes(params.perms)
         if not auth.isDelegablePerms(perms) then
-            return {success = false, error = "invalid_perms (must be read or write; admin keys can only be created in the admin panel)"}
+            return {success = false, error = "invalid_perms (must be read or write; admin keys can only be created on the dashboard)"}
         end
         local created, err = auth.createKey(name, perms)
         if created then
@@ -1432,9 +1432,9 @@ server:post("/key/revoke", function(req, res)
     end
 end)
 
------------------
--- ADMIN PANEL --
------------------
+---------------
+-- DASHBOARD --
+---------------
 
 local ADMIN_REQUEST_HEADER = "clubapi-admin"
 local MAX_KEY_NAME_LENGTH = 200

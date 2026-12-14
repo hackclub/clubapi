@@ -46,7 +46,7 @@ local CAPABILITIES = {
     },
 }
 
--- Roles a superadmin can hand out. A superadmin can't be demoted or removed from the panel.
+-- Roles a superadmin can hand out. A superadmin can't be demoted or removed from the dashboard.
 local ASSIGNABLE_ROLES = { superadmin = true, admin = true, keyholder = true }
 
 local LOCAL_HOSTS = { localhost = true, ["127.0.0.1"] = true, ["[::1]"] = true }
@@ -627,7 +627,7 @@ function admin.session(req)
         return nil
     end
 
-    -- real is who signed in; actor is who the panel is being shown as. They only differ while the
+    -- real is who signed in; actor is who the dashboard is being shown as. They only differ while the
     -- superadmin is using "view as", and every permission check except the impersonation routes uses actor.
     local real = { id = row.id, name = row.name, role = row.role }
     local context = { email = row.email, real = real, actor = real, impersonating = false }

@@ -1,4 +1,4 @@
--- Fills a local database with fake people, keys, requests and audit rows for testing /admin.
+-- Fills a local database with fake people, keys, requests and audit rows for testing the dashboard.
 -- Usage: astra run scripts/seed.lua          (refuses if the database already has people in it)
 --        SEED_RESET=1 astra run scripts/seed.lua   (wipes the admin tables first)
 local db = require("utils/db")

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Clubs API Admin</title>
+    <title>Clubs API Dashboard</title>
     <style>
       :root {
         --red: #ec3750;
@@ -70,7 +70,7 @@
   </head>
   <body>
     <main class="card">
-      <h1>Clubs API Admin</h1>
+      <h1>Clubs API Dashboard</h1>
       <p>Manage API keys and review requests. Access is limited to approved Hack Club accounts.</p>
       <div class="error" id="error"></div>
       <a class="button" href="/admin/login">Sign in with Hack Club</a>
@@ -78,10 +78,10 @@
     </main>
     <script>
       const messages = {
-        not_allowed: "That account isn't on the admin list.",
+        not_allowed: "That account doesn't have access to the dashboard.",
         unverified: "Your Hack Club email isn't verified yet.",
         state_mismatch: "Your sign-in expired. Please try again.",
-        not_configured: "The admin panel hasn't been configured on this server yet.",
+        not_configured: "The dashboard hasn't been set up on this server yet.",
         auth_failed: "Hack Club Auth sign-in failed. Please try again.",
         signed_out: "You've been signed out.",
       };

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Clubs API Admin</title>
+    <title>Clubs API Dashboard</title>
     <style>
       :root {
         --red: #ec3750;
@@ -205,7 +205,7 @@
   </head>
   <body>
     <header>
-      <h1><a href="/dashboard"><span>Clubs API</span> Admin</a></h1>
+      <h1><a href="/dashboard"><span>Clubs API</span> Dashboard</a></h1>
       <div class="who">
         <span id="who"></span>
         <span id="who-role"></span>
@@ -392,7 +392,7 @@
 
       <section id="tab-audit">
         <div class="card">
-          <h2>Admin actions</h2>
+          <h2>Recent changes</h2>
           <div class="table-wrap"><table id="audit-table"></table></div>
         </div>
       </section>
@@ -863,7 +863,7 @@
             el("td", {}, a.key_name || (a.key_id ? "#" + a.key_id : el("span", { class: "muted" }, "—"))),
             el("td", { class: "wrap" }, a.detail || "")
           )),
-          "No admin actions yet");
+          "No changes yet");
       }
 
       function coins(value) {
@@ -1165,7 +1165,7 @@
         const banner = document.getElementById("impersonation");
         banner.hidden = !me.impersonating;
         document.getElementById("impersonation-text").textContent = me.impersonating
-          ? "You're viewing the panel as " + me.name + " would see it. Changes you make here are recorded under your account."
+          ? "You're viewing the dashboard as " + me.name + " would see it. Changes you make here are recorded under your account."
           : "";
       }
 
