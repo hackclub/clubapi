@@ -247,8 +247,13 @@ local function clientIp(req)
             return first
         end
     end
-    local ipAddr = req:ip_address()
-    return ipAddr and ipAddr.address or "unknown"
+    local ok, address = pcall(function()
+        return req:ip_address():address()
+    end)
+    if ok and type(address) == "string" and address ~= "" then
+        return address
+    end
+    return "unknown"
 end
 
 local function isRateLimited(ip)
@@ -1578,8 +1583,10 @@ if DEV_LOGIN then
     end
 
     rawGet(server, "/admin/dev-login", function(req, res)
-        local peer = req:ip_address()
-        if not admin.isLoopbackAddress(peer and peer.address) then
+        local ok, peer = pcall(function()
+            return req:ip_address():address()
+        end)
+        if not admin.isLoopbackAddress(ok and peer or nil) then
             return failure(res, 403, "Dev login only works on localhost")
         end
 
