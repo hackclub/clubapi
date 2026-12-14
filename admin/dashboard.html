@@ -282,7 +282,6 @@
               <div class="fields">
                 <label>Name shown to leaders<input type="text" id="program-name" placeholder="Boba Drops" required maxlength="80" /></label>
                 <label>Slug (can't change later)<input type="text" id="program-slug" placeholder="boba-drops" required maxlength="40" /></label>
-                <label>HCB org<input type="text" id="program-hcb" placeholder="boba-drops" maxlength="100" /></label>
                 <label>Approving HQ POC<input type="text" id="program-poc" placeholder="Name or Slack handle" required maxlength="100" /></label>
                 <label>Approved on<input type="date" id="program-approved" /></label>
                 <label>Manager<select id="program-manager"></select></label>
@@ -312,7 +311,6 @@
               <form id="program-edit">
                 <div class="fields">
                   <label>Name shown to leaders<input type="text" id="edit-name" required maxlength="80" /></label>
-                  <label>HCB org<input type="text" id="edit-hcb" maxlength="100" /></label>
                   <label>Approving HQ POC<input type="text" id="edit-poc" required maxlength="100" /></label>
                   <label>Approved on<input type="date" id="edit-approved" /></label>
                   <label>Manager<select id="edit-manager"></select></label>
@@ -929,7 +927,6 @@
           ...tiles.map(([label, value]) => el("div", { class: "stat" }, el("div", { class: "label" }, label), el("div", { class: "value" }, value)))
         );
         document.getElementById("edit-name").value = p.name || "";
-        document.getElementById("edit-hcb").value = p.hcb_org || "";
         document.getElementById("edit-poc").value = p.poc || "";
         document.getElementById("edit-approved").value = p.approved_on || "";
         document.getElementById("edit-manager").replaceChildren(...managerOptions(p.manager_admin_id));
@@ -1166,7 +1163,6 @@
         const body = {
           name: document.getElementById("program-name").value.trim(),
           slug: document.getElementById("program-slug").value.trim(),
-          hcb_org: document.getElementById("program-hcb").value.trim(),
           poc: document.getElementById("program-poc").value.trim(),
           approved_on: document.getElementById("program-approved").value,
           manager_id: document.getElementById("program-manager").value,
@@ -1188,7 +1184,6 @@
         const body = {
           id: state.program.id,
           name: document.getElementById("edit-name").value.trim(),
-          hcb_org: document.getElementById("edit-hcb").value.trim(),
           poc: document.getElementById("edit-poc").value.trim(),
           approved_on: document.getElementById("edit-approved").value,
           manager_id: document.getElementById("edit-manager").value,

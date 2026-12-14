@@ -158,13 +158,13 @@ local REASONS = { "Shop prize", "Milestone reached", "Hackathon placing", "Order
 local entryId = 900000
 local programCount = 0
 for _, spec in ipairs({
-    { slug = "boba-drops", name = "Boba Drops", hcb = "boba-drops", poc = "HQ Person", manager = kim, entries = 18, paid = 10 },
-    { slug = "jam-week", name = "Jam Week", hcb = "jam-week", poc = "Another HQ Person", manager = kai, entries = 8, paid = 8 },
+    { slug = "boba-drops", name = "Boba Drops", poc = "HQ Person", manager = kim, entries = 18, paid = 10 },
+    { slug = "jam-week", name = "Jam Week", poc = "Another HQ Person", manager = kai, entries = 8, paid = 8 },
 }) do
     local program = conn:query_one(
-        "INSERT INTO coin_programs (slug, name, hcb_org, poc, approved_on, manager_admin_id, created_by_admin_id) " ..
-        "VALUES ($1, $2, $3, $4, current_date - 30, $5::bigint, $6::bigint) RETURNING id",
-        { spec.slug, spec.name, spec.hcb, spec.poc, tostring(spec.manager.id), tostring(sam.id) }
+        "INSERT INTO coin_programs (slug, name, poc, approved_on, manager_admin_id, created_by_admin_id) " ..
+        "VALUES ($1, $2, $3, current_date - 30, $4::bigint, $5::bigint) RETURNING id",
+        { spec.slug, spec.name, spec.poc, tostring(spec.manager.id), tostring(sam.id) }
     )
     local programKey = auth.createProgramKey(spec.name .. " (coins)", program.id, spec.manager.id, sam.id)
     if not programKey then

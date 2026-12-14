@@ -91,6 +91,6 @@ The **Coins** card on the Overview tab shows whether the secret works and the la
 ### Adding a program
 
 1. The program's HQ POC approves it.
-2. On the **Programs** tab, add it with its display name (shown to leaders), slug, HCB org, the approving POC and date, and its manager (add them on the People tab first, as a keyholder).
+2. On the **Programs** tab, add it with its display name (shown to leaders), slug, the approving POC and date, and its manager (add them on the People tab first, as a keyholder).
 3. Open the program and create its key. It's shown once and assigned to the manager, who sees its requests in the request log.
 4. The manager builds against `/coins/*`; `dry_run` checks a request without moving coins.

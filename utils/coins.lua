@@ -11,7 +11,7 @@ coins.MAX_PROGRAM_FIELD_LENGTH = 100
 local ENTRY_COLUMNS = "e.id, e.platform_entry_id, e.kind, e.external_id, e.club_id, e.club_name, e.amount, e.reason, " ..
     "e.created_at, e.paid_at, e.paid_by, e.paid_note, e.key_id"
 
-local PROGRAM_SELECT = "SELECT p.id, p.slug, p.name, p.hcb_org, p.poc, p.approved_on::text AS approved_on, " ..
+local PROGRAM_SELECT = "SELECT p.id, p.slug, p.name, p.poc, p.approved_on::text AS approved_on, " ..
     "p.manager_admin_id, m.name AS manager_name, p.archived_at, p.created_at, p.synced_after, " ..
     "k.id AS key_id, left(k.key, 6) AS key_prefix, k.rotated_at AS key_rotated_at, " ..
     "coalesce(t.awarded, 0) AS awarded, coalesce(t.revoked, 0) AS revoked, coalesce(t.net, 0) AS net, " ..
@@ -107,10 +107,6 @@ function coins.programFields(body, requireSlug)
     if not ok then
         return nil, "The approving HQ POC is required (at most " .. coins.MAX_PROGRAM_FIELD_LENGTH .. " characters)"
     end
-    fields.hcb_org, ok = boundedText(body.hcb_org, coins.MAX_PROGRAM_FIELD_LENGTH, false)
-    if not ok then
-        return nil, "The HCB org can be at most " .. coins.MAX_PROGRAM_FIELD_LENGTH .. " characters"
-    end
     local approved = trim(body.approved_on) or ""
     if approved ~= "" and not coins.validDate(approved) then
         return nil, "The approval date must look like 2026-12-12"
@@ -158,11 +154,11 @@ function coins.createProgram(fields, createdById)
     end
     local ok, row = pcall(function()
         return conn:query_one(
-            "INSERT INTO coin_programs (slug, name, hcb_org, poc, approved_on, manager_admin_id, created_by_admin_id) " ..
-            "VALUES ($1, $2, NULLIF($3, ''), $4, NULLIF($5, '')::date, NULLIF($6, '')::bigint, NULLIF($7, '')::bigint) " ..
+            "INSERT INTO coin_programs (slug, name, poc, approved_on, manager_admin_id, created_by_admin_id) " ..
+            "VALUES ($1, $2, $3, NULLIF($4, '')::date, NULLIF($5, '')::bigint, NULLIF($6, '')::bigint) " ..
             "ON CONFLICT (slug) DO NOTHING RETURNING id, slug, name",
             {
-                fields.slug, fields.name, fields.hcb_org, fields.poc, fields.approved_on, fields.manager_id,
+                fields.slug, fields.name, fields.poc, fields.approved_on, fields.manager_id,
                 validId(createdById) or "",
             }
         )
@@ -183,10 +179,10 @@ function coins.updateProgram(id, fields)
         return nil
     end
     return queryOne(
-        "UPDATE coin_programs SET name = $2, hcb_org = NULLIF($3, ''), poc = $4, " ..
-        "approved_on = NULLIF($5, '')::date, manager_admin_id = NULLIF($6, '')::bigint " ..
+        "UPDATE coin_programs SET name = $2, poc = $3, " ..
+        "approved_on = NULLIF($4, '')::date, manager_admin_id = NULLIF($5, '')::bigint " ..
         "WHERE id = $1::bigint RETURNING id, slug, name, manager_admin_id",
-        { programId, fields.name, fields.hcb_org, fields.poc, fields.approved_on, fields.manager_id }
+        { programId, fields.name, fields.poc, fields.approved_on, fields.manager_id }
     )
 end
 
