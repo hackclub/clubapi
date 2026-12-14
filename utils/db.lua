@@ -64,9 +64,9 @@ local MIGRATIONS = {
     "ALTER TABLE admins ALTER COLUMN role SET NOT NULL",
     "ALTER TABLE admins DROP CONSTRAINT IF EXISTS admins_role_check",
     "ALTER TABLE admins ADD " .. ROLE_CHECK,
-    "CREATE UNIQUE INDEX IF NOT EXISTS admins_single_superadmin_role_idx ON admins (role) WHERE role = 'superadmin'",
+    "DROP INDEX IF EXISTS admins_single_superadmin_role_idx",
     "UPDATE admins SET is_superadmin = (role = 'superadmin') WHERE is_superadmin IS DISTINCT FROM (role = 'superadmin')",
-    "CREATE UNIQUE INDEX IF NOT EXISTS admins_single_superadmin_idx ON admins (is_superadmin) WHERE is_superadmin",
+    "DROP INDEX IF EXISTS admins_single_superadmin_idx",
     "CREATE TABLE IF NOT EXISTS coin_programs (" ..
         "id bigserial PRIMARY KEY, " ..
         "slug text NOT NULL UNIQUE, " ..

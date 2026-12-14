@@ -46,8 +46,8 @@ local CAPABILITIES = {
     },
 }
 
--- Roles the superadmin can hand out. There is exactly one superadmin, set up by scripts/superadmin.lua.
-local ASSIGNABLE_ROLES = { admin = true, keyholder = true }
+-- Roles a superadmin can hand out. A superadmin can't be demoted or removed from the panel.
+local ASSIGNABLE_ROLES = { superadmin = true, admin = true, keyholder = true }
 
 local LOCAL_HOSTS = { localhost = true, ["127.0.0.1"] = true, ["[::1]"] = true }
 
@@ -199,7 +199,8 @@ function admin.bootstrapSuperadmin(name, emails)
         )
         for _, email in ipairs(emails) do
             conn:execute(
-                "INSERT INTO admin_emails (email, admin_id) SELECT $1, id FROM admins WHERE role = 'superadmin' " ..
+                "INSERT INTO admin_emails (email, admin_id) " ..
+                "SELECT $1, (SELECT id FROM admins WHERE role = 'superadmin' ORDER BY id LIMIT 1) " ..
                 "ON CONFLICT (email) DO UPDATE SET admin_id = EXCLUDED.admin_id",
                 { email }
             )
@@ -294,7 +295,8 @@ function admin.createAdmin(name, email, role)
     end
     local ok, row = pcall(function()
         return conn:query_one(
-            "WITH created AS (INSERT INTO admins (name, role) VALUES ($1, $3) RETURNING id, name, role), " ..
+            "WITH created AS (INSERT INTO admins (name, role, is_superadmin) VALUES ($1, $3, $3 = 'superadmin') " ..
+            "RETURNING id, name, role), " ..
             "linked AS (INSERT INTO admin_emails (email, admin_id) SELECT $2, id FROM created RETURNING email) " ..
             "SELECT created.id, created.name, created.role FROM created, linked",
             { name, email, role }
@@ -340,6 +342,7 @@ function admin.removeEmail(email)
         return conn:query_one(
             "DELETE FROM admin_emails e WHERE e.email = $1 " ..
             "AND (SELECT count(*) FROM admin_emails o WHERE o.admin_id = e.admin_id) > 1 " ..
+            "AND (SELECT role FROM admins a WHERE a.id = e.admin_id) <> 'superadmin' " ..
             "RETURNING e.email, e.admin_id",
             { email }
         )
@@ -382,7 +385,8 @@ function admin.setRole(adminId, role)
     end
     local ok, row = pcall(function()
         return conn:query_one(
-            "UPDATE admins a SET role = $2 FROM (SELECT id, role AS old_role FROM admins WHERE id = $1::bigint) old " ..
+            "UPDATE admins a SET role = $2, is_superadmin = ($2 = 'superadmin') " ..
+            "FROM (SELECT id, role AS old_role FROM admins WHERE id = $1::bigint) old " ..
             "WHERE a.id = old.id AND old.old_role <> 'superadmin' RETURNING a.id, a.name, a.role, old.old_role",
             { id, role }
         )

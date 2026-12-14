@@ -28,9 +28,11 @@ The admin panel lives at `/admin`. Sign-in uses [Hack Club Auth](https://auth.ha
 | Rotates, renames, deletes, changes perms | any key | their own keys | no |
 | Sees a full key | at create/rotate, and can reveal any key later (audit-logged) | once, at create/rotate | never |
 | Reassigns keys, manages people, reads the audit log, "view as" | yes | no | no |
+| Adds superadmins | yes | no | no |
 
-- Admins and keyholders only ever see the first few characters of an existing key. A keyholder's keys are created and assigned to them by the superadmin.
-- The superadmin can "view as" anyone to see the panel with that person's role. Viewing as themselves shows the admin view.
+- Admins and keyholders only ever see the first few characters of an existing key. A keyholder's keys are created and assigned to them by a superadmin.
+- **Superadmins** can add other superadmins, or promote someone, from the People tab. Nobody can demote or remove a superadmin, or remove their emails, from the panel.
+- A superadmin can "view as" anyone to see the panel with that person's role. Viewing as themselves shows the admin view.
 - **Emails:** each person can have several emails, and signing in with any of them is the same account.
 - **Audit log:** every change made in the panel, except sign-ins.
 - The roles and what each may do live in one table, `CAPABILITIES` in [utils/admin.lua](utils/admin.lua). Routes check it with `admin.can()` and the dashboard renders from the same table.
@@ -51,13 +53,13 @@ Upgrading from the single `is_superadmin` flag happens automatically on startup:
 | `PUBLIC_URL` | Public base URL of the API, used to build the redirect URI |
 | `REQUEST_LOG_RETENTION_DAYS` | How long request history is kept (default `90`) |
 
-3. Create the superadmin once. The emails are only passed to this one command and aren't stored in config:
+3. Create the first superadmin once. The emails are only passed to this one command and aren't stored in config:
 
 ```bash
 SUPERADMIN_NAME="Your Name" SUPERADMIN_EMAILS="you@hackclub.com,you@example.com" astra run scripts/superadmin.lua
 ```
 
-On Orchard, run it inside the app's pod. Running it again adds the given emails to the existing superadmin, which is also how to recover access. Database tables are created automatically on startup.
+On Orchard, run it inside the app's pod. Running it again adds the given emails to the first superadmin, which is also how to recover access. Add more superadmins from the People tab. Database tables are created automatically on startup.
 
 ### Testing locally
 

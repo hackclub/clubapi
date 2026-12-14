@@ -1441,8 +1441,8 @@ local MAX_KEY_NAME_LENGTH = 200
 
 local ADMIN_ERRORS = {
     email_taken = "That email already belongs to someone",
-    not_removable = "Everyone needs at least one email; remove the person instead",
-    invalid_role = "Role must be admin or keyholder",
+    not_removable = "Everyone needs at least one email, and a superadmin's emails can't be removed",
+    invalid_role = "Role must be superadmin, admin or keyholder",
 }
 
 local adminPages = {
@@ -1797,7 +1797,7 @@ rawPost(server, "/admin/api/keys/perms", adminOnly(function(req, res, ctx)
         end
     else
         if key.perms == "admin" then
-            return failure(res, 403, "Only the superadmin can change an admin key's perms")
+            return failure(res, 403, "Only a superadmin can change an admin key's perms")
         end
         if not auth.isDelegablePerms(body.perms) then
             return failure(res, 403, "You can only set read or write")
@@ -1930,7 +1930,7 @@ rawPost(server, "/admin/api/admins/role", adminOnly(function(req, res, ctx)
     end
     local updated = admin.setRole(body.id, body.role)
     if not updated then
-        return failure(res, 404, "Person not found (the superadmin's role can't be changed)")
+        return failure(res, 404, "Person not found (a superadmin's role can't be changed)")
     end
     auditAs(ctx, "admin.role", nil, updated.name .. ": " .. tostring(updated.old_role) .. " -> " .. updated.role)
     return {id = updated.id, name = updated.name, role = updated.role}
@@ -1953,7 +1953,7 @@ end, {mutating = true, can = "manage_people"}))
 rawPost(server, "/admin/api/admins/delete", adminOnly(function(req, res, ctx)
     local removed = admin.removeAdmin(jsonBody(req).id)
     if not removed then
-        return failure(res, 404, "Person not found (the superadmin can't be removed)")
+        return failure(res, 404, "Person not found (a superadmin can't be removed)")
     end
     auditAs(ctx, "admin.delete", nil, removed.name)
     return {success = true, id = removed.id}

@@ -361,10 +361,11 @@
             <select id="invite-role">
               <option value="admin">admin</option>
               <option value="keyholder">keyholder</option>
+              <option value="superadmin">superadmin</option>
             </select>
             <button class="btn primary" type="submit">Add person</button>
           </form>
-          <p class="muted" style="margin: 0">Everyone signs in with Hack Club Auth using any of their emails. <strong>Keyholders</strong> see the keys you assign them and those keys' requests, and can't change anything. <strong>Admins</strong> see their own keys and those keys' requests, and can create, rotate, rename and delete their own read or write keys. Neither can see a full key again after it's created or rotated.</p>
+          <p class="muted" style="margin: 0">Everyone signs in with Hack Club Auth using any of their emails. <strong>Keyholders</strong> see the keys you assign them and those keys' requests, and can't change anything. <strong>Admins</strong> see their own keys and those keys' requests, and can create, rotate, rename and delete their own read or write keys. Neither can see a full key again after it's created or rotated. <strong>Superadmins</strong> can do everything, including adding other superadmins, and can't be demoted or removed here, and neither can their emails.</p>
         </div>
         <div class="card">
           <h2>People</h2>
@@ -417,7 +418,7 @@
       const state = { me: null, keys: [], admins: [], requestsBefore: "", programs: [], program: null, entries: [], entriesBefore: "", selected: new Map() };
       const ALL_PERMS = ["read", "write", "admin"];
       const DELEGABLE_PERMS = ["read", "write"];
-      const ASSIGNABLE_ROLES = ["keyholder", "admin"];
+      const ASSIGNABLE_ROLES = ["keyholder", "admin", "superadmin"];
 
       function el(tag, props, ...children) {
         const node = document.createElement(tag);
@@ -794,19 +795,22 @@
 
       async function changeRole(adminRow, select) {
         const role = select.value;
-        const effect = role === "admin"
-          ? "They'll see their own keys and those keys' requests, and can create and manage their own read or write keys."
-          : "They'll only see their own keys and those keys' requests, and won't be able to create or change keys.";
-        if (!confirm("Make " + adminRow.name + " " + (role === "admin" ? "an admin" : "a keyholder") + "? " + effect)) {
+        const effects = {
+          superadmin: "They'll be able to do everything you can, including adding superadmins. A superadmin can't be demoted or removed here, and neither can their emails.",
+          admin: "They'll see their own keys and those keys' requests, and can create and manage their own read or write keys.",
+          keyholder: "They'll only see their own keys and those keys' requests, and won't be able to create or change keys.",
+        };
+        const label = { superadmin: "a superadmin", admin: "an admin", keyholder: "a keyholder" }[role];
+        if (!confirm("Make " + adminRow.name + " " + label + "? " + effects[role])) {
           select.value = adminRow.role;
           return;
         }
-        await act(() => api("/admin/api/admins/role", { id: adminRow.id, role }), adminRow.name + " is now " + (role === "admin" ? "an admin" : "a keyholder"));
+        await act(() => api("/admin/api/admins/role", { id: adminRow.id, role }), adminRow.name + " is now " + label);
         await loadAdmins();
       }
 
       function roleCell(adminRow) {
-        if (!ASSIGNABLE_ROLES.includes(adminRow.role)) return roleBadge(adminRow.role);
+        if (adminRow.role === "superadmin") return roleBadge(adminRow.role);
         const select = el("select", { onchange: () => changeRole(adminRow, select) },
           ASSIGNABLE_ROLES.map((r) => el("option", { value: r, selected: r === adminRow.role }, r)));
         return select;
@@ -831,9 +835,11 @@
               el("td", {}, a.name),
               el("td", {}, roleCell(a)),
               el("td", { class: "wrap" },
-                el("div", { class: "chips" }, emails.map((email) =>
-                  el("span", { class: "chip" + (emails.length > 1 ? "" : " locked") }, email,
-                    emails.length > 1 && el("button", { title: "Remove " + email, onclick: () => removeEmail(a, email) }, "×")))),
+                el("div", { class: "chips" }, emails.map((email) => {
+                  const removable = emails.length > 1 && a.role !== "superadmin";
+                  return el("span", { class: "chip" + (removable ? "" : " locked") }, email,
+                    removable && el("button", { title: "Remove " + email, onclick: () => removeEmail(a, email) }, "×"));
+                })),
                 el("div", { class: "inline-form" }, input, el("button", { class: "btn small", onclick: () => addEmail(a, input) }, "Add"))
               ),
               el("td", { class: "num" }, num(a.key_count)),
@@ -1149,6 +1155,7 @@
         const email = document.getElementById("invite-email").value.trim();
         if (!name || !email) return;
         const role = document.getElementById("invite-role").value;
+        if (role === "superadmin" && !confirm("Add " + name + " as a superadmin? They'll be able to do everything you can, and can't be demoted or removed here.")) return;
         const done = await act(() => api("/admin/api/admins/create", { name, email, role }), name + " can now sign in");
         if (done) {
           document.getElementById("invite-name").value = "";
