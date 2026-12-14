@@ -77,7 +77,7 @@ astra run server.lua         # then open http://localhost:3000/admin/dev-login
 
 Hack Club programs can award club coins to clubs, and take back coins they awarded by mistake, through `/coins/*` (documented in the API docs). The coins land in the club's balance on the [Clubs platform](https://clubs.hackclub.com), which writes them to its coin ledger and tells the club's leaders.
 
-- **Keys:** a program gets a `coins` key only after its HQ point of contact has approved it. Only the superadmin creates, rotates or deletes coins keys, from the **Programs** tab. A coins key can only award and revoke for its own program; it can't call any other endpoint.
+- **Keys:** a program gets a `coins` key only after its HQ point of contact has approved it. Only superadmins create, rotate or delete coins keys, from the **Programs** tab. A coins key awards and revokes for its own program only. When creating it you can also give it `read` or `write` access to the rest of the API; without that it can't call any other endpoint.
 - **Revokes** are capped at what the program gave that club (net), and refused with `coins_spent` if the club has already spent the coins.
 - **Payments:** each program's HCB org pays Clubs back for the coins it awards. Every award and revoke is a row on the program's page, owed until it's ticked as paid. Revokes are negative rows, so a revoke of coins already paid for shows as a credit. Tracking only: owing never blocks a program.
 - **Record:** clubapi saves each entry once the platform confirms it, and every 10 minutes reads each program's new entries from the platform, so an entry whose answer was lost still shows up.
@@ -95,5 +95,5 @@ The **Coins** card on the Overview tab shows whether the secret works and the la
 
 1. The program's HQ POC approves it.
 2. On the **Programs** tab, add it with its display name (shown to leaders), slug, the approving POC, the approval date (today unless you change it) and its manager (add them on the People tab first, as a keyholder).
-3. Open the program and create its key. It's shown once and assigned to the manager, who sees its requests in the request log.
+3. Open the program and create its key, with extra `read` or `write` access if the program needs it. It's shown once and assigned to the manager, who sees its requests in the request log.
 4. The manager builds against `/coins/*`; `dry_run` checks a request without moving coins.

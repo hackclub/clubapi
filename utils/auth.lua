@@ -97,10 +97,13 @@ function auth.createKey(name, perms, ownerId, createdById)
     return row
 end
 
-function auth.createProgramKey(name, programId, ownerId, createdById)
+function auth.createProgramKey(name, programId, ownerId, createdById, access)
     local program = validId(programId)
     if type(name) ~= "string" or name == "" or not program then
         return nil, "invalid_program_key"
+    end
+    if access ~= nil and not DELEGABLE_PERMS[access] then
+        return nil, "invalid_perms"
     end
 
     local conn = db.get()
@@ -111,10 +114,10 @@ function auth.createProgramKey(name, programId, ownerId, createdById)
     local ok, row = pcall(function()
         return conn:query_one(
             "INSERT INTO api_keys (key, name, perms, owner_admin_id, created_by_admin_id, program_id) " ..
-            "VALUES (" .. NEW_KEY_SQL .. ", $1, 'coins', NULLIF($2, '')::bigint, NULLIF($3, '')::bigint, $4::bigint) " ..
+            "VALUES (" .. NEW_KEY_SQL .. ", $1, $5, NULLIF($2, '')::bigint, NULLIF($3, '')::bigint, $4::bigint) " ..
             "ON CONFLICT (program_id) WHERE program_id IS NOT NULL DO NOTHING " ..
             "RETURNING id, key, name, perms, owner_admin_id, program_id",
-            { name, validId(ownerId) or "", validId(createdById) or "", program }
+            { name, validId(ownerId) or "", validId(createdById) or "", program, access or "coins" }
         )
     end)
     if not ok then

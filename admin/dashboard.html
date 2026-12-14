@@ -448,7 +448,7 @@
       }
 
       function canManage(key) {
-        if (key.perms === "coins") return false;
+        if (key.program_id != null) return false;
         const scope = can("manage_keys");
         return scope === "all" || (scope === "own" && isMine(key));
       }
@@ -553,7 +553,7 @@
       }
 
       function ownerCell(key) {
-        if (key.perms === "coins") return key.owner_name || el("span", { class: "muted" }, "No manager");
+        if (key.program_id != null) return key.owner_name || el("span", { class: "muted" }, "No manager");
         if (can("assign_keys")) {
           const owner = el("select", { onchange: () => changeOwner(key, owner) }, ownerOptions(key.owner_admin_id));
           return owner;
@@ -673,7 +673,7 @@
       }
 
       function permsCell(key) {
-        if (key.perms === "coins") return el("span", {}, permBadge("coins"), " ", el("span", { class: "muted" }, key.program_name || "archived program"));
+        if (key.program_id != null) return el("span", {}, permBadge("coins"), " ", key.perms !== "coins" && [permBadge(key.perms), " "], el("span", { class: "muted" }, key.program_name || "archived program"));
         const options = grantablePerms();
         if (!canManage(key) || !options.includes(key.perms)) return permBadge(key.perms);
         const select = el("select", { onchange: () => changePerms(key, select) },
@@ -951,7 +951,8 @@
           keyBox.replaceChildren(el("p", { class: "muted", style: "margin: 0" }, "Archived programs have no key. Their history stays here."));
         } else if (p.key_id) {
           keyBox.replaceChildren(
-            el("p", { style: "margin: 0 0 12px" }, el("code", {}, p.key_prefix + "…"), " ",
+            el("p", { style: "margin: 0 0 12px" }, el("code", {}, p.key_prefix + "…"), " ", permBadge("coins"), " ",
+              p.key_perms && p.key_perms !== "coins" && [permBadge(p.key_perms), " "],
               el("span", { class: "muted" }, "assigned to " + (p.manager_name || "nobody") + (p.key_rotated_at ? ", rotated " + new Date(p.key_rotated_at).toLocaleDateString() : ""))),
             el("div", { class: "actions" },
               el("button", { class: "btn", onclick: rotateProgramKey }, "Rotate"),
@@ -960,7 +961,12 @@
         } else {
           keyBox.replaceChildren(
             el("p", { class: "muted", style: "margin: 0 0 12px" }, "No key yet. The key is shown once, then give it to the program's manager."),
-            el("button", { class: "btn primary", onclick: createProgramKey }, "Create key")
+            el("div", { class: "toolbar", style: "margin: 0" },
+              el("select", { id: "program-key-access", title: "Access on top of awarding and revoking coins" },
+                el("option", { value: "" }, "Coins only"),
+                el("option", { value: "read" }, "Coins + read"),
+                el("option", { value: "write" }, "Coins + write")),
+              el("button", { class: "btn primary", onclick: createProgramKey }, "Create key"))
           );
         }
       }
@@ -1067,8 +1073,10 @@
 
       async function createProgramKey() {
         const p = state.program;
-        if (!confirm("Create the coins key for " + p.name + "? It can award and revoke coins for this program.")) return;
-        const data = await act(() => api("/admin/api/programs/key", { id: p.id }));
+        const access = document.getElementById("program-key-access").value;
+        const extra = access ? " It can also use the API's " + access + " endpoints." : "";
+        if (!confirm("Create the coins key for " + p.name + "? It can award and revoke coins for this program." + extra)) return;
+        const data = await act(() => api("/admin/api/programs/key", { id: p.id, access }));
         if (data) showSecret("Coins key for " + p.name, data.key, "Copy this key now and give it to the program's manager. It won't be shown again.");
         await reloadProgram();
       }

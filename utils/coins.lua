@@ -13,7 +13,7 @@ local ENTRY_COLUMNS = "e.id, e.platform_entry_id, e.kind, e.external_id, e.club_
 
 local PROGRAM_SELECT = "SELECT p.id, p.slug, p.name, p.poc, p.approved_on::text AS approved_on, " ..
     "p.manager_admin_id, m.name AS manager_name, p.archived_at, p.created_at, p.synced_after, " ..
-    "k.id AS key_id, left(k.key, 6) AS key_prefix, k.rotated_at AS key_rotated_at, " ..
+    "k.id AS key_id, left(k.key, 6) AS key_prefix, k.rotated_at AS key_rotated_at, k.perms AS key_perms, " ..
     "coalesce(t.awarded, 0) AS awarded, coalesce(t.revoked, 0) AS revoked, coalesce(t.net, 0) AS net, " ..
     "coalesce(t.paid, 0) AS paid, coalesce(t.owed, 0) AS owed, coalesce(t.owed_rows, 0) AS owed_rows, " ..
     "t.last_activity " ..

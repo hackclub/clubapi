@@ -1506,7 +1506,7 @@ local function managedKey(ctx, res, id)
     if not key then
         return nil, failure(res, 404, "Key not found")
     end
-    if key.perms == "coins" then
+    if key.program_id ~= nil then
         return nil, failure(res, 403, "Coins keys are managed on the Programs page")
     end
     local scope = admin.can(ctx.actor, "manage_keys")
@@ -1849,7 +1849,7 @@ rawPost(server, "/admin/api/keys/owner", adminOnly(function(req, res, ctx)
         return failure(res, 400, "Owner must be someone on the People list")
     end
     local current = auth.getKeyById(body.id)
-    if current and current.perms == "coins" then
+    if current and current.program_id ~= nil then
         return failure(res, 403, "A coins key belongs to its program's manager; change the manager on the Programs page")
     end
     local updated, err = auth.setOwnerById(body.id, owner)
@@ -2010,7 +2010,7 @@ local function coinsCaller(req, res)
     if not keyRow then
         return nil, nil, unauthorized(res)
     end
-    if keyRow.perms ~= "coins" then
+    if keyRow.program_id == nil then
         return nil, nil, coinsError(res, 403, "not_a_coins_key", "This key can't award or revoke coins")
     end
     local program = coins.programById(keyRow.program_id)
@@ -2328,18 +2328,26 @@ rawPost(server, "/admin/api/programs/archive", adminOnly(function(req, res, ctx)
 end, {mutating = true, can = "manage_programs"}))
 
 rawPost(server, "/admin/api/programs/key", adminOnly(function(req, res, ctx)
-    local program, missing = adminProgram(res, jsonBody(req).id)
+    local body = jsonBody(req)
+    local program, missing = adminProgram(res, body.id)
     if not program then
         return missing
     end
     if program.archived_at then
         return failure(res, 409, "Archived programs can't have a key")
     end
-    local created, err = auth.createProgramKey(program.name .. " (coins)", program.id, program.manager_admin_id, ctx.real.id)
+    local access = body.access
+    if access == "" then
+        access = nil
+    end
+    if access ~= nil and not auth.isDelegablePerms(access) then
+        return failure(res, 400, "Extra access must be read or write")
+    end
+    local created, err = auth.createProgramKey(program.name .. " (coins)", program.id, program.manager_admin_id, ctx.real.id, access)
     if not created then
         return failure(res, err == "key_exists" and 409 or 500, PROGRAM_ERRORS[err] or "Couldn't create the key")
     end
-    auditAs(ctx, "key.create", created, "coins key for " .. programDetail(program))
+    auditAs(ctx, "key.create", created, "coins key for " .. programDetail(program) .. (access and (" with " .. access .. " access") or ""))
     return {id = created.id, name = created.name, perms = created.perms, key = created.key}
 end, {mutating = true, can = "manage_programs"}))
 
