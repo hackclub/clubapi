@@ -4,7 +4,7 @@ local db = {}
 
 local conn = nil
 
-local ROLE_CHECK = "CONSTRAINT admins_role_check CHECK (role IN ('superadmin', 'admin', 'keyholder'))"
+local ROLE_CHECK = "CONSTRAINT admins_role_check CHECK (role IN ('superadmin', 'auditor', 'admin', 'keyholder'))"
 
 local MIGRATIONS = {
     "CREATE TABLE IF NOT EXISTS api_keys (key text PRIMARY KEY, name text, perms text NOT NULL)",

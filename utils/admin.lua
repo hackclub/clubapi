@@ -30,9 +30,22 @@ local CAPABILITIES = {
         assign_keys = true,
         grant_admin_perms = true,
         view_audit = true,
+        view_people = true,
         manage_people = true,
         impersonate = true,
+        view_programs = true,
         manage_programs = true,
+    },
+    -- Everything an admin has, plus a read-only view of everyone's keys, requests, programs, people and
+    -- audit log.
+    auditor = {
+        view_keys = "all",
+        view_requests = "all",
+        create_keys = true,
+        manage_keys = "own",
+        view_audit = true,
+        view_people = true,
+        view_programs = true,
     },
     admin = {
         view_keys = "own",
@@ -47,7 +60,7 @@ local CAPABILITIES = {
 }
 
 -- Roles a superadmin can hand out. A superadmin can't be demoted or removed from the dashboard.
-local ASSIGNABLE_ROLES = { superadmin = true, admin = true, keyholder = true }
+local ASSIGNABLE_ROLES = { superadmin = true, auditor = true, admin = true, keyholder = true }
 
 local LOCAL_HOSTS = { localhost = true, ["127.0.0.1"] = true, ["[::1]"] = true }
 
@@ -257,7 +270,7 @@ function admin.listAdmins()
         local admins = conn:query_all(
             "SELECT a.id, a.name, a.role, a.created_at, " ..
             "(SELECT count(*) FROM api_keys k WHERE k.owner_admin_id = a.id) AS key_count " ..
-            "FROM admins a ORDER BY array_position(ARRAY['superadmin', 'admin', 'keyholder'], a.role), a.name",
+            "FROM admins a ORDER BY array_position(ARRAY['superadmin', 'auditor', 'admin', 'keyholder'], a.role), a.name",
             {}
         ) or {}
         local emails = conn:query_all(
