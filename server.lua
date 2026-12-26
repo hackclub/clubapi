@@ -339,17 +339,21 @@ local function recorded(handler)
         local header = req:headers().authorization
         local keyRow = nil
         local authState = "none"
-        if header ~= nil and header ~= "" then
-            keyRow = auth.identify(header)
-            authState = keyRow and "valid" or "invalid"
-        end
-
         local tracker = statusTracking(res)
-        local ok, result = pcall(handler, req, tracker.res)
+        local ok, result = pcall(function()
+            if header ~= nil and header ~= "" then
+                keyRow = auth.identify(header)
+                authState = keyRow and "valid" or "invalid"
+            end
+            return handler(req, tracker.res)
+        end)
         if not ok then
             if airtable.isFailure(result) then
                 tracker.res:set_status_code(502)
                 result = {error = "Airtable lookup failed"}
+            elseif auth.isLookupFailure(result) then
+                tracker.res:set_status_code(503)
+                result = {error = "API key lookup failed, send the request again"}
             else
                 print({ error = "handler_failed", path = req:uri():match("^[^?]*"), message = tostring(result) })
                 tracker.res:set_status_code(500)
