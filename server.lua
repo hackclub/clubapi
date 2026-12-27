@@ -1474,7 +1474,7 @@ local MAX_KEY_NAME_LENGTH = 200
 local ADMIN_ERRORS = {
     email_taken = "That email already belongs to someone",
     not_removable = "Everyone needs at least one email, and a superadmin's emails can't be removed",
-    invalid_role = "Role must be superadmin, admin or keyholder",
+    invalid_role = "Role must be superadmin, auditor, admin or keyholder",
 }
 
 local adminPages = {
@@ -1951,7 +1951,7 @@ rawGet(server, "/admin/api/admins", adminOnly(function(_, res)
         return failure(res, 500, "Couldn't load admins")
     end
     return {admins = admins}
-end, {can = "manage_people"}))
+end, {can = "view_people"}))
 
 rawPost(server, "/admin/api/admins/create", adminOnly(function(req, res, ctx)
     local body = jsonBody(req)
@@ -2293,7 +2293,7 @@ rawGet(server, "/admin/api/coins/status", adminOnly(function()
         last_error = status.last_error,
         last_error_at = status.last_error_at,
     }
-end, {can = "manage_programs"}))
+end, {can = "view_programs"}))
 
 rawPost(server, "/admin/api/coins/test", adminOnly(function(_, res, ctx)
     local data, err = integration.entries("connection-test", "0", 1)
@@ -2310,7 +2310,7 @@ rawGet(server, "/admin/api/programs", adminOnly(function(_, res)
         return failure(res, 500, "Couldn't load programs")
     end
     return {programs = programs}
-end, {can = "manage_programs"}))
+end, {can = "view_programs"}))
 
 rawGet(server, "/admin/api/programs/get", adminOnly(function(req, res)
     local program, missing = adminProgram(res, url.strip_quotes(url.parse_query(req:uri()).id))
@@ -2318,7 +2318,7 @@ rawGet(server, "/admin/api/programs/get", adminOnly(function(req, res)
         return missing
     end
     return {program = program}
-end, {can = "manage_programs"}))
+end, {can = "view_programs"}))
 
 rawPost(server, "/admin/api/programs/create", adminOnly(function(req, res, ctx)
     local body = jsonBody(req)
@@ -2437,7 +2437,7 @@ rawGet(server, "/admin/api/programs/entries", adminOnly(function(req, res)
         nextBefore = rows[#rows].id
     end
     return {program = program, entries = rows, next_before = nextBefore}
-end, {can = "manage_programs"}))
+end, {can = "view_programs"}))
 
 rawPost(server, "/admin/api/programs/paid", adminOnly(function(req, res, ctx)
     local body = jsonBody(req)
@@ -2496,7 +2496,7 @@ rawGet(server, "/admin/api/programs/export", adminOnly(function(req, res)
     res:set_header("Content-Type", "text/csv; charset=utf-8")
     res:set_header("Content-Disposition", 'attachment; filename="' .. program.slug .. '-coins.csv"')
     return csv
-end, {can = "manage_programs"}))
+end, {can = "view_programs"}))
 
 db.migrate()
 pruneExpiredData()

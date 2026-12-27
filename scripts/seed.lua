@@ -52,6 +52,7 @@ for _, person in ipairs({
     { name = "Alan Admin", role = "admin", email = "alan@example.test" },
     { name = "Kim Keyholder", role = "keyholder", email = "kim@example.test" },
     { name = "Kai Keyholder", role = "keyholder", email = "kai@example.test" },
+    { name = "Avery Auditor", role = "auditor", email = "avery@example.test" },
 }) do
     local created, createErr = admin.createAdmin(person.name, person.email, person.role)
     if not created then
@@ -60,7 +61,7 @@ for _, person in ipairs({
     person.id = created.id
     table.insert(people, person)
 end
-local sam, ada, alan, kim, kai = people[1], people[2], people[3], people[4], people[5]
+local sam, ada, alan, kim, kai, avery = people[1], people[2], people[3], people[4], people[5], people[6]
 
 -- Keys: every role owns some, and one is unassigned.
 
@@ -77,6 +78,7 @@ for _, spec in ipairs({
     { "Kim's attendance app", "write", kim, sam },
     { "Kai's ship tracker", "read", kai, sam },
     { "Kai's Slack bot", "read", kai, sam },
+    { "Avery's notebook", "read", avery, avery },
     { "Legacy integration", "read", nil, sam },
 }) do
     local name, perms, owner, creator = spec[1], spec[2], spec[3], spec[4]

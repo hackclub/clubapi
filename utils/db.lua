@@ -24,7 +24,7 @@ local filling = false
 local lastFillAt = nil
 local unreachableUntil = nil
 
-local ROLE_CHECK = "CONSTRAINT admins_role_check CHECK (role IN ('superadmin', 'admin', 'keyholder'))"
+local ROLE_CHECK = "CONSTRAINT admins_role_check CHECK (role IN ('superadmin', 'auditor', 'admin', 'keyholder'))"
 
 local MIGRATIONS = {
     "CREATE TABLE IF NOT EXISTS api_keys (key text PRIMARY KEY, name text, perms text NOT NULL)",
@@ -82,8 +82,7 @@ local MIGRATIONS = {
     "UPDATE admins SET role = CASE WHEN is_superadmin THEN 'superadmin' ELSE 'admin' END WHERE role IS NULL",
     "ALTER TABLE admins ALTER COLUMN role SET DEFAULT 'admin'",
     "ALTER TABLE admins ALTER COLUMN role SET NOT NULL",
-    "ALTER TABLE admins DROP CONSTRAINT IF EXISTS admins_role_check",
-    "ALTER TABLE admins ADD " .. ROLE_CHECK,
+    "ALTER TABLE admins DROP CONSTRAINT IF EXISTS admins_role_check, ADD " .. ROLE_CHECK,
     "DROP INDEX IF EXISTS admins_single_superadmin_role_idx",
     "UPDATE admins SET is_superadmin = (role = 'superadmin') WHERE is_superadmin IS DISTINCT FROM (role = 'superadmin')",
     "DROP INDEX IF EXISTS admins_single_superadmin_idx",

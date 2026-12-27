@@ -19,18 +19,21 @@ astra run server.lua
 
 ## Dashboard
 
-The dashboard lives at `/dashboard`, with a page per tab (`/dashboard/keys`, `/dashboard/programs`, `/dashboard/people` and so on); `/admin` redirects there. Sign-in uses [Hack Club Auth](https://auth.hackclub.com), and only people a superadmin has added can get in. Everyone has one of three roles:
+The dashboard lives at `/dashboard`, with a page per tab (`/dashboard/keys`, `/dashboard/programs`, `/dashboard/people` and so on); `/admin` redirects there. Sign-in uses [Hack Club Auth](https://auth.hackclub.com), and only people a superadmin has added can get in. Everyone has one of four roles:
 
-| | superadmin | admin | keyholder |
-| --- | --- | --- | --- |
-| Sees keys and their request activity | all | their own | their own |
-| Creates keys | any perms, any owner | `read` or `write`, owned by them | no |
-| Rotates, renames, deletes, changes perms | any key | their own keys | no |
-| Sees a full key | at create/rotate, and can reveal any key later (audit-logged) | once, at create/rotate | never |
-| Reassigns keys, manages people, reads the audit log, "view as" | yes | no | no |
-| Adds superadmins | yes | no | no |
+| | superadmin | auditor | admin | keyholder |
+| --- | --- | --- | --- | --- |
+| Sees keys and their request activity | all | all | their own | their own |
+| Sees who's on the People tab, and the audit log | yes | yes | no | no |
+| Sees programs, their coin entries (and the CSV export) and the coins connection status | yes | yes | no | no |
+| Creates keys | any perms, any owner | `read` or `write`, owned by them | `read` or `write`, owned by them | no |
+| Rotates, renames, deletes, changes perms | any key | their own keys | their own keys | no |
+| Sees a full key | at create/rotate, and can reveal any key later (audit-logged) | once, at create/rotate | once, at create/rotate | never |
+| Reassigns keys, manages people, adds or changes programs and their keys, marks coins paid, "view as" | yes | no | no | no |
+| Adds superadmins | yes | no | no | no |
 
-- Admins and keyholders only ever see the first few characters of an existing key. A keyholder's keys are created and assigned to them by a superadmin.
+- **Auditors** are admins who can also look at everything: every key's name, owner and activity, every program and its coin entries, everyone on the People tab and the audit log. They can't change anything that isn't theirs.
+- Auditors, admins and keyholders only ever see the first few characters of an existing key. A keyholder's keys are created and assigned to them by a superadmin.
 - **Superadmins** can add other superadmins, or promote someone, from the People tab. Nobody can demote or remove a superadmin, or remove their emails, from the dashboard.
 - A superadmin can "view as" anyone to see the dashboard with that person's role. Viewing as themselves shows the admin view.
 - **Emails:** each person can have several emails, and signing in with any of them is the same account.
@@ -68,7 +71,7 @@ The dashboard only uses Postgres, so it can be tried without Airtable or Hack Cl
 
 ```bash
 # .env: DATABASE_URL pointing at a local database, PUBLIC_URL=http://localhost:3000, ADMIN_DEV_LOGIN=1
-astra run scripts/seed.lua   # a superadmin, two admins, two keyholders, 12 keys, 2 coin programs, fake requests and audit rows
+astra run scripts/seed.lua   # a superadmin, an auditor, two admins, two keyholders, 13 keys, 2 coin programs, fake requests and audit rows
 astra run server.lua         # then open http://localhost:3000/admin/dev-login
 ```
 
