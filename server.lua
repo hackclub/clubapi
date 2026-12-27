@@ -1430,9 +1430,10 @@ server:post("/key/create", function(req, res)
         if not auth.isDelegablePerms(perms) then
             return {success = false, error = "invalid_perms (must be read or write; admin keys can only be created on the dashboard)"}
         end
+        local actor = "api key: " .. auth.getKeyName(req:headers().authorization)
         local created, err = auth.createKey(name, perms)
         if created then
-            admin.audit("api key: " .. auth.getKeyName(req:headers().authorization), "key.create", created, "perms: " .. created.perms)
+            admin.audit(actor, "key.create", created, "perms: " .. created.perms)
             return {success = true, key = created.key, name = created.name, perms = created.perms}
         else
             res:set_status_code(500)
