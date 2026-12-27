@@ -283,9 +283,20 @@ local function isRateLimited(ip)
     return entry.count > RATE_LIMIT_MAX_REQUESTS
 end
 
+local function keyPermsOrNil(header)
+    local ok, perms = pcall(auth.checkKey, header)
+    if ok then
+        return perms
+    end
+    if auth.isLookupFailure(perms) then
+        return nil
+    end
+    error(perms, 0)
+end
+
 local function rateLimited(handler)
     return function(req, res)
-        if not auth.checkKey(req:headers().authorization) then
+        if not keyPermsOrNil(req:headers().authorization) then
             if isRateLimited(clientIp(req)) then
                 res:set_status_code(429)
                 return {error = "Too many requests"}
@@ -339,17 +350,24 @@ local function recorded(handler)
         local header = req:headers().authorization
         local keyRow = nil
         local authState = "none"
-        if header ~= nil and header ~= "" then
-            keyRow = auth.identify(header)
-            authState = keyRow and "valid" or "invalid"
-        end
-
         local tracker = statusTracking(res)
+        if header ~= nil and header ~= "" then
+            local identified, row = pcall(auth.identify, header)
+            if identified then
+                keyRow = row
+                authState = row and "valid" or "invalid"
+            else
+                authState = "unchecked"
+            end
+        end
         local ok, result = pcall(handler, req, tracker.res)
         if not ok then
             if airtable.isFailure(result) then
                 tracker.res:set_status_code(502)
                 result = {error = "Airtable lookup failed"}
+            elseif auth.isLookupFailure(result) then
+                tracker.res:set_status_code(503)
+                result = {error = "API key lookup failed, send the request again"}
             else
                 print({ error = "handler_failed", path = req:uri():match("^[^?]*"), message = tostring(result) })
                 tracker.res:set_status_code(500)
@@ -1412,9 +1430,10 @@ server:post("/key/create", function(req, res)
         if not auth.isDelegablePerms(perms) then
             return {success = false, error = "invalid_perms (must be read or write; admin keys can only be created on the dashboard)"}
         end
+        local actor = "api key: " .. auth.getKeyName(req:headers().authorization)
         local created, err = auth.createKey(name, perms)
         if created then
-            admin.audit("api key: " .. auth.getKeyName(req:headers().authorization), "key.create", created, "perms: " .. created.perms)
+            admin.audit(actor, "key.create", created, "perms: " .. created.perms)
             return {success = true, key = created.key, name = created.name, perms = created.perms}
         else
             res:set_status_code(500)

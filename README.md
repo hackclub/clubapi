@@ -52,6 +52,7 @@ Upgrading from the single `is_superadmin` flag happens automatically on startup:
 | `HCA_CLIENT_SECRET` | Client secret of the Hack Club Auth app |
 | `PUBLIC_URL` | Public base URL of the API, used to build the redirect URI |
 | `REQUEST_LOG_RETENTION_DAYS` | How long request history is kept (default `90`) |
+| `DATABASE_POOL_SIZE` | How many database queries can run at once, one connection each (default `5`) |
 
 3. Create the first superadmin once. The emails are only passed to this one command and aren't stored in config:
 

@@ -15,6 +15,17 @@ local function validId(id)
     return nil
 end
 
+local LOOKUP_FAILURE = {}
+
+function auth.isLookupFailure(err)
+    return type(err) == "table" and err.kind == LOOKUP_FAILURE
+end
+
+local function lookupFailed(message)
+    print({ error = "key_lookup_failed", message = tostring(message) })
+    error({ kind = LOOKUP_FAILURE }, 0)
+end
+
 local function lookupKey(apikey)
     if type(apikey) ~= "string" or apikey == "" then
         return nil
@@ -22,17 +33,17 @@ local function lookupKey(apikey)
 
     local conn = db.get()
     if not conn then
-        return nil
+        lookupFailed("no database connection")
     end
 
     local ok, row = pcall(function()
         return conn:query_one("SELECT id, key, name, perms, program_id FROM api_keys WHERE key = $1", { apikey })
     end)
-    if not ok or type(row) ~= "table" then
-        return nil
+    if not ok then
+        lookupFailed(row)
     end
 
-    if row.key ~= apikey then
+    if type(row) ~= "table" or row.key ~= apikey then
         return nil
     end
 

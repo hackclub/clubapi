@@ -1,8 +1,28 @@
 local driver = require("database")
+local tasks = require("utils")
 
 local db = {}
 
-local conn = nil
+local POOL_SIZE = math.max(1, math.floor(tonumber(os.getenv("DATABASE_POOL_SIZE")) or 5))
+local BUSY_RETRY_MS = 5
+local BUSY_TIMEOUT_MS = 10000
+local STALE_CLAIM_SECONDS = 5
+local REFILL_INTERVAL_SECONDS = 5
+local UNREACHABLE_SECONDS = 5
+local UNREACHABLE_ERRORS = {
+    "PoolTimedOut",
+    "PoolClosed",
+    "error communicating with database",
+    "error connecting",
+    "Connection refused",
+    "connection refused",
+}
+
+local slots = {}
+local nextSlot = 0
+local filling = false
+local lastFillAt = nil
+local unreachableUntil = nil
 
 local ROLE_CHECK = "CONSTRAINT admins_role_check CHECK (role IN ('superadmin', 'admin', 'keyholder'))"
 
@@ -116,11 +136,119 @@ function db.open(options)
     return connection
 end
 
-function db.get()
-    if not conn then
-        conn = db.open()
+local function isBusy(err)
+    return tostring(err):find("error borrowing userdata", 1, true) ~= nil
+end
+
+local function isUnreachable(err)
+    local text = tostring(err)
+    for _, pattern in ipairs(UNREACHABLE_ERRORS) do
+        if text:find(pattern, 1, true) then
+            return true
+        end
     end
-    return conn
+    return false
+end
+
+local function pause(ms)
+    tasks.spawn_timeout(function() end, ms):await()
+end
+
+local function fill()
+    filling = true
+    lastFillAt = os.time()
+    local ok, err = pcall(function()
+        while #slots < POOL_SIZE do
+            local handle = db.open({ max_connections = 1 })
+            if not handle then
+                break
+            end
+            if #slots < POOL_SIZE then
+                slots[#slots + 1] = { handle = handle, claimedAt = nil }
+            else
+                pcall(handle.close, handle)
+            end
+        end
+    end)
+    filling = false
+    if not ok then
+        print({ error = "database_pool_fill_failed", message = tostring(err) })
+    end
+end
+
+local function shouldFill()
+    if filling or #slots >= POOL_SIZE then
+        return false
+    end
+    return lastFillAt == nil or os.time() - lastFillAt >= REFILL_INTERVAL_SECONDS
+end
+
+local function claim()
+    local now = os.time()
+    local count = #slots
+    for _ = 1, count do
+        nextSlot = nextSlot % count + 1
+        local slot = slots[nextSlot]
+        if not slot.claimedAt or now - slot.claimedAt >= STALE_CLAIM_SECONDS then
+            slot.claimedAt = now
+            return slot
+        end
+    end
+    return nil
+end
+
+local function run(method, sql, params)
+    local waited = 0
+    while true do
+        local slot = claim()
+        if slot then
+            local ok, result = pcall(slot.handle[method], slot.handle, sql, params)
+            if ok then
+                slot.claimedAt = nil
+                return result
+            end
+            if not isBusy(result) then
+                slot.claimedAt = nil
+                if isUnreachable(result) then
+                    unreachableUntil = os.time() + UNREACHABLE_SECONDS
+                end
+                error(result, 0)
+            end
+        else
+            if waited >= BUSY_TIMEOUT_MS then
+                error("timed out waiting for a free database connection", 0)
+            end
+            pause(BUSY_RETRY_MS)
+            waited = waited + BUSY_RETRY_MS
+        end
+    end
+end
+
+local pooled = {}
+
+function pooled:execute(sql, params)
+    return run("execute", sql, params)
+end
+
+function pooled:query_one(sql, params)
+    return run("query_one", sql, params)
+end
+
+function pooled:query_all(sql, params)
+    return run("query_all", sql, params)
+end
+
+function db.get()
+    if unreachableUntil and os.time() < unreachableUntil then
+        return nil
+    end
+    if shouldFill() then
+        fill()
+    end
+    if #slots == 0 then
+        return nil
+    end
+    return pooled
 end
 
 function db.migrate()

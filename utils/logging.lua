@@ -7,7 +7,8 @@ function log.request(uri, headers)
     local key = headers.authorization
     local keyname
 if key then
-    keyname = auth.getKeyName(key)
+    local ok, name = pcall(auth.getKeyName, key)
+    keyname = ok and name or "unchecked"
 else 
     keyname = "None"
 end
