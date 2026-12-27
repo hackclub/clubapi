@@ -36,8 +36,6 @@ local CAPABILITIES = {
         view_programs = true,
         manage_programs = true,
     },
-    -- Everything an admin has, plus a read-only view of everyone's keys, requests, programs, people and
-    -- audit log.
     auditor = {
         view_keys = "all",
         view_requests = "all",
