@@ -3,16 +3,26 @@ local tasks = require("utils")
 
 local db = {}
 
--- An Astra database handle runs one query at a time: a query that starts while another is still in
--- flight on the same handle fails at once with "error borrowing userdata". Requests overlap, so
--- db.get() returns a stand-in that sends each query to whichever of these handles is free.
 local POOL_SIZE = math.max(1, math.floor(tonumber(os.getenv("DATABASE_POOL_SIZE")) or 5))
 local BUSY_RETRY_MS = 5
 local BUSY_TIMEOUT_MS = 10000
 local STALE_CLAIM_SECONDS = 5
+local REFILL_INTERVAL_SECONDS = 5
+local UNREACHABLE_SECONDS = 5
+local UNREACHABLE_ERRORS = {
+    "PoolTimedOut",
+    "PoolClosed",
+    "error communicating with database",
+    "error connecting",
+    "Connection refused",
+    "connection refused",
+}
 
 local slots = {}
 local nextSlot = 0
+local filling = false
+local lastFillAt = nil
+local unreachableUntil = nil
 
 local ROLE_CHECK = "CONSTRAINT admins_role_check CHECK (role IN ('superadmin', 'admin', 'keyholder'))"
 
@@ -130,28 +140,49 @@ local function isBusy(err)
     return tostring(err):find("error borrowing userdata", 1, true) ~= nil
 end
 
+local function isUnreachable(err)
+    local text = tostring(err)
+    for _, pattern in ipairs(UNREACHABLE_ERRORS) do
+        if text:find(pattern, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
 local function pause(ms)
     tasks.spawn_timeout(function() end, ms):await()
 end
 
 local function fill()
-    while #slots < POOL_SIZE do
-        local handle = db.open({ max_connections = 1 })
-        if not handle then
-            break
+    filling = true
+    lastFillAt = os.time()
+    local ok, err = pcall(function()
+        while #slots < POOL_SIZE do
+            local handle = db.open({ max_connections = 1 })
+            if not handle then
+                break
+            end
+            if #slots < POOL_SIZE then
+                slots[#slots + 1] = { handle = handle, claimedAt = nil }
+            else
+                pcall(handle.close, handle)
+            end
         end
-        if #slots < POOL_SIZE then
-            slots[#slots + 1] = { handle = handle, claimedAt = nil }
-        else
-            pcall(handle.close, handle)
-        end
+    end)
+    filling = false
+    if not ok then
+        print({ error = "database_pool_fill_failed", message = tostring(err) })
     end
-    return #slots > 0
 end
 
--- A claim is only a hint that saves trying a handle that's mid-query; the handle itself has the
--- final say. A request that's dropped halfway through a query never gives its claim back, so a
--- claim older than STALE_CLAIM_SECONDS is tried anyway.
+local function shouldFill()
+    if filling or #slots >= POOL_SIZE then
+        return false
+    end
+    return lastFillAt == nil or os.time() - lastFillAt >= REFILL_INTERVAL_SECONDS
+end
+
 local function claim()
     local now = os.time()
     local count = #slots
@@ -178,6 +209,9 @@ local function run(method, sql, params)
             end
             if not isBusy(result) then
                 slot.claimedAt = nil
+                if isUnreachable(result) then
+                    unreachableUntil = os.time() + UNREACHABLE_SECONDS
+                end
                 error(result, 0)
             end
         else
@@ -205,7 +239,13 @@ function pooled:query_all(sql, params)
 end
 
 function db.get()
-    if #slots == 0 and not fill() then
+    if unreachableUntil and os.time() < unreachableUntil then
+        return nil
+    end
+    if shouldFill() then
+        fill()
+    end
+    if #slots == 0 then
         return nil
     end
     return pooled
