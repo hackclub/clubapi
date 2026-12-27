@@ -21,8 +21,6 @@ function auth.isLookupFailure(err)
     return type(err) == "table" and err.kind == LOOKUP_FAILURE
 end
 
--- Not being able to check a key is different from the key being wrong: it raises, so the caller
--- gets a 5xx to retry instead of a 401 for a key that's fine.
 local function lookupFailed(message)
     print({ error = "key_lookup_failed", message = tostring(message) })
     error({ kind = LOOKUP_FAILURE }, 0)

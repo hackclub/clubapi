@@ -283,9 +283,20 @@ local function isRateLimited(ip)
     return entry.count > RATE_LIMIT_MAX_REQUESTS
 end
 
+local function keyPermsOrNil(header)
+    local ok, perms = pcall(auth.checkKey, header)
+    if ok then
+        return perms
+    end
+    if auth.isLookupFailure(perms) then
+        return nil
+    end
+    error(perms, 0)
+end
+
 local function rateLimited(handler)
     return function(req, res)
-        if not auth.checkKey(req:headers().authorization) then
+        if not keyPermsOrNil(req:headers().authorization) then
             if isRateLimited(clientIp(req)) then
                 res:set_status_code(429)
                 return {error = "Too many requests"}
@@ -340,13 +351,16 @@ local function recorded(handler)
         local keyRow = nil
         local authState = "none"
         local tracker = statusTracking(res)
-        local ok, result = pcall(function()
-            if header ~= nil and header ~= "" then
-                keyRow = auth.identify(header)
-                authState = keyRow and "valid" or "invalid"
+        if header ~= nil and header ~= "" then
+            local identified, row = pcall(auth.identify, header)
+            if identified then
+                keyRow = row
+                authState = row and "valid" or "invalid"
+            else
+                authState = "unchecked"
             end
-            return handler(req, tracker.res)
-        end)
+        end
+        local ok, result = pcall(handler, req, tracker.res)
         if not ok then
             if airtable.isFailure(result) then
                 tracker.res:set_status_code(502)
